@@ -4,6 +4,9 @@
 
 ## v0.20.0（versionCode 31）
 
+- 图标按规范重做：`ic_launcher_foreground.png` 864×864（粉圆直径 320px、居中偏移 272、白底），
+  新增 `ic_launcher_monochrome.png` 864×864（白色图案，主题图标），新增 mipmap 五档
+  48/72/96/144/192；桌面可见比例保持约 37%（白方块 + 中间小粉圆）
 - 品牌更名：应用名、LSPosed 模块名与日志标签统一为 **MiSound Auto** / `MiSoundAuto`；产物名改为 `MiSound-Auto-<version>.apk`（包名 `com.hyperfix.misoundx` 不变，避免 LSPosed 视为新模块导致配置丢失）
 - 应用图标替换为提供的「MiSound Auto」图片：裁剪水印、去白底，作为自适应图标前景；背景改为白色贴合原图；主题图标（monochrome）保留原矢量轮廓
 - 同步版本号到 Config / Gradle / 构建脚本 / README
