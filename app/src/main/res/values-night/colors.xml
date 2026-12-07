@@ -86,4 +86,7 @@
     <!-- 交互光效 -->
     <color name="glow_tap">#66277AF7</color>
     <color name="glow_drag">#3D277AF7</color>
+
+    <!-- 导航实心图标主色（深色主题用近白，保证可见） -->
+    <color name="nav_icon_solid">#DEFFFFFF</color>
 </resources>

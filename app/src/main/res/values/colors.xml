@@ -90,4 +90,7 @@
     <!-- 交互光效：跟随主色，短促不过冲 -->
     <color name="glow_tap">#593482FF</color>
     <color name="glow_drag">#333482FF</color>
+
+    <!-- 导航实心图标主色（镂空靠 evenOdd 透明，不受 tint 影响） -->
+    <color name="nav_icon_solid">#DE000000</color>
 </resources>

@@ -186,3 +186,9 @@ python tests/verify_repo.py
 [Apache License 2.0](LICENSE)。
 
 本项目参考了 HyperExtreme 的组织方式与设计理念，但**未复制其任何代码**；HyperExtreme 为 AGPL-3.0，两者许可独立。
+
+### 第三方组件
+
+- 导航手写字体 `nav_handwrite.ttf`：取自 [霞鹜文楷（LXGW WenKai）](https://github.com/lxgw/LxgwWenKai) 的子集（仅「主页设置关于」6 字），
+  遵循 **SIL Open Font License 1.1**，衍生字体已改名（不含原保留名称），许可证全文见 [`OFL-NavHandwrite.txt`](OFL-NavHandwrite.txt) 与 APK 内 `assets/OFL-NavHandwrite.txt`。
+- GitHub mark 图标仅用于指向本项目仓库。

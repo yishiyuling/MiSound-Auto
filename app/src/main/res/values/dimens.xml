@@ -38,9 +38,9 @@
     <dimen name="nav_radius">28dp</dimen>
     <dimen name="nav_item_radius">20dp</dimen>
     <dimen name="nav_item_height">52dp</dimen>
-    <dimen name="nav_icon_size">22dp</dimen>
-    <dimen name="nav_icon_text_gap">3dp</dimen>
-    <dimen name="nav_text_size">12sp</dimen>
+    <dimen name="nav_icon_size">26dp</dimen>
+    <dimen name="nav_icon_text_gap">1dp</dimen>
+    <dimen name="nav_text_size">13sp</dimen>
     <dimen name="nav_inner_padding">6dp</dimen>
     <!-- 底部渐隐模糊带高度（与 miuix GlassFadeBand 一致） -->
     <dimen name="bottom_fade_height">75dp</dimen>

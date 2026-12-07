@@ -4,6 +4,11 @@
     <!-- 只查询目标应用是否安装，不做全包枚举，避免 QUERY_ALL_PACKAGES -->
     <queries>
         <package android:name="com.miui.misound" />
+        <!-- 关于页「项目仓库」跳转浏览器所需 -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
 
     <application

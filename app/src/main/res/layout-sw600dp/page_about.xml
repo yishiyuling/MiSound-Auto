@@ -119,6 +119,35 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- ============ 项目仓库 ============ -->
+        <LinearLayout
+            style="@style/Widget.HyperFix.Card"
+            android:layout_marginTop="@dimen/card_gap"
+            android:tag="card">
+
+            <LinearLayout style="@style/Widget.HyperFix.Row">
+                <ImageView
+                    android:layout_width="@dimen/row_icon_size"
+                    android:layout_height="@dimen/row_icon_size"
+                    android:layout_marginEnd="@dimen/icon_text_gap"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_row_github"
+                    android:tint="@color/hx_text_secondary" />
+                <LinearLayout style="@style/Widget.HyperFix.RowText">
+                    <TextView
+                        style="@style/Text.HyperFix.RowTitle"
+                        android:text="@string/about_github" />
+                    <TextView
+                        style="@style/Text.HyperFix.RowSub"
+                        android:text="@string/about_github_sub" />
+                </LinearLayout>
+                <TextView
+                    android:id="@+id/btnGitHub"
+                    style="@style/Text.HyperFix.Action"
+                    android:text="@string/about_github_action" />
+            </LinearLayout>
+        </LinearLayout>
+
         <!-- ============ 说明 ============ -->
         <LinearLayout
             style="@style/Widget.HyperFix.Card"

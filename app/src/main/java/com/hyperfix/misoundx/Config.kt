@@ -10,6 +10,9 @@ object Config {
 
     const val VERSION = "0.20.0"
 
+    /** 项目仓库地址（关于页「项目仓库」按钮跳转） */
+    const val REPO_URL = "https://github.com/yishiyuling/MiSound-Auto"
+
     // ---------- 日志 ----------
     const val LOG_TAG = "MiSoundAuto"
     const val LOG_FILE_NAME = "hook.log"

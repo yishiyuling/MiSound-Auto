@@ -1,48 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 导航图标 · 设置（统一规格见 ic_nav_home.xml） -->
+<!-- 导航图标 · 设置（实心六边形螺帽 + evenOdd 中心圆孔，对齐参考图） -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
     <path
-        android:strokeColor="#000000"
-        android:strokeWidth="2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"
-        android:pathData="M4,7 L9,7" />
-    <path
-        android:strokeColor="#000000"
-        android:strokeWidth="2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"
-        android:pathData="M15,7 L20,7" />
-    <path
-        android:strokeColor="#000000"
-        android:strokeWidth="2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"
-        android:pathData="M4,17 L5,17" />
-    <path
-        android:strokeColor="#000000"
-        android:strokeWidth="2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"
-        android:pathData="M11,17 L20,17" />
-    <path
-        android:strokeColor="#000000"
-        android:strokeWidth="2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"
-        android:pathData="M12,7 m-2.5,0 a2.5,2.5 0 1 0 5,0 a2.5,2.5 0 1 0 -5,0" />
-    <path
-        android:strokeColor="#000000"
-        android:strokeWidth="2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"
-        android:pathData="M8,17 m-2.5,0 a2.5,2.5 0 1 0 5,0 a2.5,2.5 0 1 0 -5,0" />
+        android:fillColor="@color/nav_icon_solid"
+        android:fillType="evenOdd"
+        android:pathData="M12,2 L20.7,7 L20.7,17 L12,22 L3.3,17 L3.3,7 Z M12,8 A4,4 0 1 0 12,16 A4,4 0 1 0 12,8 Z" />
 </vector>

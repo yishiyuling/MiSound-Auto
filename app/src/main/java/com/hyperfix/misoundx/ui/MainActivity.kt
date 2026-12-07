@@ -5,7 +5,8 @@ import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.res.ColorStateList
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -411,12 +412,9 @@ class MainActivity : Activity(), UiHost, HomePage.Host, SettingsPage.Host, About
         }
         tvTitle.text = "${getString(R.string.app_name)} · $section"
 
-        val iconActive = ColorStateList.valueOf(activeColor)
-        val iconInactive = ColorStateList.valueOf(inactiveColor)
-        listOf(tabHome, tabSettings, tabAbout).forEachIndexed { index, item ->
-            item.compoundDrawableTintList = if (index == tab) iconActive else iconInactive
-        }
-
+        // 图标为实心 + evenOdd 镂空风格，主体色固定（nav_icon_solid），
+        // 不再用 compoundDrawableTintList 统一染色 —— 否则镂空会被一并染色、
+        // 破坏「实心圆里的白色 i」等造型。选中态靠胶囊背景 + 文字颜色区分。
         navBar.scheduleCapture()
     }
 
@@ -565,6 +563,23 @@ class MainActivity : Activity(), UiHost, HomePage.Host, SettingsPage.Host, About
             cm.setPrimaryClip(ClipData.newPlainText("misoundx-log", text))
             toast(getString(R.string.toast_log_captured, entries.size))
         }.onFailure { toast("复制失败：${it.javaClass.simpleName}") }
+    }
+
+    /**
+     * 打开项目 GitHub 仓库。系统没有可用浏览器时回退为复制地址，
+     * 避免用户点了没反应。
+     */
+    override fun openGitHub() {
+        val url = Config.REPO_URL
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            runCatching {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("misoundx-repo", url))
+                toast("已复制仓库地址：$url")
+            }.onFailure { toast("无法打开：${it.javaClass.simpleName}") }
+        }
     }
 
     override fun toast(message: String) {

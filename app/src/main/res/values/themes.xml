@@ -278,7 +278,8 @@
         <item name="android:layout_weight">1</item>
         <item name="android:gravity">center</item>
         <item name="android:textSize">@dimen/nav_text_size</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <!-- 导航文字用手写体：霞鹜文楷子集（SIL OFL 1.1，仅含「主页设置关于」6 字，3.6KB） -->
+        <item name="android:fontFamily">@font/nav_handwrite</item>
         <item name="android:textColor">@color/nav_inactive</item>
         <item name="android:includeFontPadding">false</item>
         <item name="android:drawablePadding">@dimen/nav_icon_text_gap</item>

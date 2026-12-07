@@ -55,6 +55,9 @@
     <string name="about_capture_log">抓取日志</string>
     <string name="about_capture_log_sub">复制运行日志到剪贴板，便于反馈问题</string>
     <string name="about_capture_action">抓取</string>
+    <string name="about_github">项目仓库</string>
+    <string name="about_github_sub">在 GitHub 查看源码与发布</string>
+    <string name="about_github_action">打开</string>
     <string name="toast_log_captured">已复制 %1$d 条日志</string>
     <string name="toast_log_empty">暂无日志可抓取</string>
     <string name="section_state">状态</string>

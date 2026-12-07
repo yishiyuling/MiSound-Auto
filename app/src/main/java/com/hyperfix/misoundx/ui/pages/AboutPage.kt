@@ -21,20 +21,28 @@ class AboutPage(
     interface Host : UiHost {
         /** 把运行日志复制到剪贴板 */
         fun captureLog()
+
+        /** 打开项目 GitHub 仓库 */
+        fun openGitHub()
     }
 
     private val tvVersion: TextView = root.findViewById(R.id.tvAboutVersion)
     private val tvTarget: TextView = root.findViewById(R.id.tvAboutTarget)
     private val btnCaptureLog: View = root.findViewById(R.id.btnCaptureLog)
+    private val btnGitHub: View = root.findViewById(R.id.btnGitHub)
 
     /** 需要按压反馈与光效的控件 */
     val clickableViews: List<View>
-        get() = listOf(btnCaptureLog)
+        get() = listOf(btnCaptureLog, btnGitHub)
 
     fun wire() {
         btnCaptureLog.setOnClickListener {
             Haptics.click(btnCaptureLog)
             host.captureLog()
+        }
+        btnGitHub.setOnClickListener {
+            Haptics.click(btnGitHub)
+            host.openGitHub()
         }
     }
 
