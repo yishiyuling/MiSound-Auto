@@ -4,6 +4,8 @@
 
 ## v0.20.0（versionCode 31）
 
+- 导航栏重做：图标改为实心 + 镂空风格（主页房子 / 设置螺帽 / 关于 i），文字改手写体（霞鹜文楷子集，SIL OFL 1.1，许可证随包），图标放大 26dp、文字 13sp、间距收紧 1dp
+- 关于页新增「项目仓库」入口，一键在浏览器打开 GitHub 仓库（无浏览器时回退复制地址）
 - 品牌更名：应用名、LSPosed 模块名与日志标签统一为 **MiSound Auto** / `MiSoundAuto`；产物名改为 `MiSound-Auto-<version>.apk`（包名 `com.hyperfix.misoundx` 不变，避免 LSPosed 视为新模块导致配置丢失）
 - 应用图标替换为提供的「MiSound Auto」图片：裁剪水印、去白底，作为自适应图标前景；背景改为白色贴合原图；主题图标（monochrome）保留原矢量轮廓
 - 同步版本号到 Config / Gradle / 构建脚本 / README
