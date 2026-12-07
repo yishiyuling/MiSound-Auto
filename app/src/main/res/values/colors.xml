@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  浅色 token。
+  本轮视觉适配统一对齐 HyperExtreme / HyperOS（miuix）设计规范：
+    - 主色 #3482FF，只给主按钮与选中态；
+    - 页面底 #F3F3F3，与启动遮罩逐字一致；
+    - 文字按 100 / 80 / 60 / 40% 四档黑，状态用淡染 + 图标 tint，文字不用状态色；
+    - 深色背景纯黑，玻璃降级底走 surfaceContainer。
+  仅调整颜色，不改任何资源名 / View ID / 业务逻辑。
+-->
+<resources>
+    <!-- 基础表面 -->
+    <color name="hx_bg">#F3F3F3</color>
+    <color name="hx_card">#FFFFFF</color>
+    <color name="hx_card_alt">#F0F0F0</color>
+
+    <!-- 文字层级：主 100% / 次 60% / 弱动作 40% / 禁用 -->
+    <color name="hx_text_primary">#000000</color>
+    <color name="hx_text_secondary">#99000000</color>
+    <color name="hx_text_actions">#66000000</color>
+    <color name="hx_text_disabled">#B2B2B2</color>
+
+    <!-- 分割线：低透明黑，避免白线 -->
+    <color name="hx_divider">#1F000000</color>
+
+    <!-- 强调色：HyperOS 蓝；_text 为同色相加深版，专供小字号文字 -->
+    <color name="hx_accent">#3482FF</color>
+    <color name="hx_accent_text">#1A5FC4</color>
+    <color name="hx_on_accent">#FFFFFF</color>
+    <!-- 淡底：选中胶囊、按压态、文字选中高亮（onBackground @ 6%） -->
+    <color name="hx_accent_container">#0F000000</color>
+    <!-- 三级容器：主色淡底 -->
+    <color name="hx_tertiary_container">#EAF2FF</color>
+    <color name="hx_switch_track">#593482FF</color>
+
+    <!-- 状态色：卡面淡染 + 图标 tint，文字始终走 onSurface -->
+    <color name="status_ok_bg">#DFFAE4</color>
+    <color name="status_warn_bg">#FDEEDC</color>
+    <color name="status_err_bg">#FDE8E8</color>
+    <color name="status_ok_glyph">#36D167</color>
+    <color name="status_warn_glyph">#E08A2B</color>
+    <color name="status_err_glyph">#DC3545</color>
+    <color name="hx_dot_ok">#36D167</color>
+    <color name="hx_dot_warn">#E08A2B</color>
+    <color name="hx_dot_err">#DC3545</color>
+    <color name="hx_icon_bg">#FFFFFF</color>
+
+    <!-- 玻璃底：为玻璃提供可采样的柔和内容 -->
+    <color name="glass_base_top">#F3F3F3</color>
+    <color name="glass_base_bottom">#EAF2FF</color>
+    <color name="glass_blob_1">#233482FF</color>
+    <color name="glass_blob_2">#1A36D167</color>
+    <color name="glass_blob_3">#1A3482FF</color>
+    <color name="glass_card">#FFFFFF</color>
+    <color name="glass_stroke">#14000000</color>
+    <color name="glass_inner">#F0F0F0</color>
+    <color name="glass_stroke_weak">#1F000000</color>
+    <color name="glass_pill">#F0F0F0</color>
+
+    <!-- 悬浮导航（柔性悬浮框架） -->
+    <color name="glass_nav">#FFFFFF</color>
+    <color name="glass_nav_active">#0F000000</color>
+    <color name="glass_nav_tint">#99FFFFFF</color>
+    <color name="glass_nav_stroke">#1F000000</color>
+    <color name="nav_inactive">#66000000</color>
+
+    <!-- 按钮 -->
+    <color name="glass_btn">#E6E6E6</color>
+    <color name="glass_btn_pressed">#DCDCDC</color>
+    <color name="glass_btn_disabled">#F0F0F0</color>
+    <color name="glass_btn_stroke">#00000000</color>
+    <color name="glass_btn_text">#000000</color>
+    <color name="glass_btn_text_disabled">#B2B2B2</color>
+    <color name="glass_btn_primary">#3482FF</color>
+    <color name="glass_btn_primary_pressed">#256BE0</color>
+    <color name="glass_btn_tint">#3482FF</color>
+    <color name="glass_btn_tint_pressed">#256BE0</color>
+    <color name="btn_focus_stroke">#3482FF</color>
+
+    <!-- 关闭态开关 -->
+    <color name="switch_off_thumb">#B2B2B2</color>
+    <color name="switch_off_track">#33B2B2B2</color>
+
+    <!-- 启动遮罩：与首帧 surface 逐字一致 -->
+    <color name="scrim_solid">#F3F3F3</color>
+    <color name="scrim_mid">#59F3F3F3</color>
+    <color name="scrim_clear">#00F3F3F3</color>
+    <color name="launch_bg">#F3F3F3</color>
+
+    <!-- 交互光效：跟随主色，短促不过冲 -->
+    <color name="glow_tap">#593482FF</color>
+    <color name="glow_drag">#333482FF</color>
+</resources>

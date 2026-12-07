@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  设计 token · 大屏（sw600dp 起：折叠屏内屏 / 平板）
+
+  【官方依据】《大屏应用UX体验标准》dev.mi.com/xiaomihyperos/documentation/detail?pId=2040
+    「组件形态与尺寸合理：按钮（Button）、列表（List）、输入框（Text field）、顶部/底部提示（Tip）
+      等置于页面内的组件具有最大宽度限制，不会被横向拉伸占满整个屏幕的宽度空间」
+    「大屏断点区间内，如平板横屏状态下，使用侧边导航栏（Navigation rail）、导航抽屉
+      （Navigation drawer）取代底部导航条（Navigation Bar）进行应用内的导航」
+    「单行字数舒适易读：应用能够通过缩进、分栏、增大字号等方式控制文字段落的单行字数」
+
+  因此大屏下：
+    - 内容区限宽居中（content_max_width），不随屏幕拉伸
+    - 底部导航条改为左侧 Navigation rail（见 layout-sw600dp/activity_main.xml）
+    - 页边距加大，顶部留白由 rail 承担
+-->
+<resources>
+
+    <!-- 页面外边距加大 -->
+    <dimen name="page_gutter">32dp</dimen>
+    <dimen name="card_gap">12dp</dimen>
+    <dimen name="section_top_gap">24dp</dimen>
+    <dimen name="section_bottom_gap">8dp</dimen>
+
+    <!-- 卡片：略增内边距，视觉更舒展 -->
+    <dimen name="card_padding">20dp</dimen>
+    <dimen name="row_padding_h">20dp</dimen>
+    <dimen name="row_min_height">60dp</dimen>
+
+    <!-- 内容限宽：官方要求组件不横向拉伸 -->
+    <dimen name="content_max_width">680dp</dimen>
+
+    <!-- Navigation rail：宽度与内边距 -->
+    <dimen name="rail_width">88dp</dimen>
+    <dimen name="rail_padding_h">8dp</dimen>
+    <dimen name="rail_padding_v">16dp</dimen>
+    <dimen name="rail_item_height">64dp</dimen>
+    <dimen name="rail_item_radius">20dp</dimen>
+
+    <!-- 大屏不再有底部导航，底部留白回到正常值 -->
+    <dimen name="content_bottom_reserve">32dp</dimen>
+
+</resources>

@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""MiSoundX 仓库静态校验（纯标准库，无需设备、无需构建工具链）。
+
+用法：
+    python tests/verify_repo.py
+
+检查项：
+    1. 必备文件齐全
+    2. 版本号四处一致（Config.kt / build_apk.sh / app/build.gradle.kts / README.md）
+    3. 跨进程数据契约无丢失
+    4. 资源引用完整（@string/@drawable/@color/@dimen/@style/@array/@mipmap、R.id）
+    5. layout 与 layout-sw600dp 的 View ID 集合一致
+    6. 自定义壁纸相关残留为 0
+    7. Kotlin 注释中无会导致 unclosed comment 的 /* 路径通配
+    8. 仓库中不含构建产物
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+APP = ROOT / "app" / "src" / "main"
+RES = APP / "res"
+JAVA = APP / "java"
+
+errors: list[str] = []
+checks: list[str] = []
+
+
+def check(name: str, ok: bool, detail: str = "") -> None:
+    checks.append(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  -- {detail}" if detail else ""))
+    if not ok:
+        errors.append(f"{name}: {detail}")
+
+
+def read(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def all_files(globs: list[str]) -> list[Path]:
+    out: list[Path] = []
+    for pattern in globs:
+        out.extend(p for p in ROOT.glob(pattern) if p.is_file())
+    return sorted(set(out))
+
+
+# ---------------------------------------------------------------- 1. 必备文件
+REQUIRED = [
+    "README.md", "LICENSE", "CHANGELOG.md", "CONTRIBUTING.md", ".gitignore",
+    "build.gradle.kts", "settings.gradle.kts", "gradle.properties",
+    "app/build.gradle.kts", "app/proguard-rules.pro",
+    "app/src/main/AndroidManifest.xml", "app/src/main/assets/xposed_init",
+    "tools/build_apk.sh", "tools/verify_injection.sh", "tools/add_dex.py",
+    "tests/contracts.txt", "tests/verify_repo.py",
+    ".github/workflows/verify.yml",
+]
+missing = [f for f in REQUIRED if not (ROOT / f).exists()]
+check("1. 必备文件齐全", not missing, f"缺失: {', '.join(missing)}" if missing else f"{len(REQUIRED)} 项")
+
+# ---------------------------------------------------------------- 2. 版本号一致
+config_text = read(JAVA / "com/hyperfix/misoundx/Config.kt")
+script_text = read(ROOT / "tools" / "build_apk.sh")
+gradle_text = read(ROOT / "app" / "build.gradle.kts")
+readme_text = read(ROOT / "README.md")
+
+
+def grab(pattern: str, text: str) -> str:
+    m = re.search(pattern, text)
+    return m.group(1) if m else "<未找到>"
+
+
+versions = {
+    "Config.kt": grab(r'const val VERSION = "([^"]+)"', config_text),
+    "build_apk.sh": grab(r'VERSION_NAME="([^"]+)"', script_text),
+    "app/build.gradle.kts": grab(r'versionName = "([^"]+)"', gradle_text),
+    "README.md": grab(r'当前版本：\*\*v([0-9.]+)\*\*', readme_text),
+}
+check("2a. versionName 四处一致", len(set(versions.values())) == 1, str(versions))
+
+codes = {
+    "build_apk.sh": grab(r'VERSION_CODE=(\d+)', script_text),
+    "app/build.gradle.kts": grab(r'versionCode = (\d+)', gradle_text),
+}
+check("2b. versionCode 两处一致", len(set(codes.values())) == 1, str(codes))
+
+# ---------------------------------------------------------------- 3. 数据契约
+contracts = read(ROOT / "tests" / "contracts.txt")
+pairs = []
+for line in contracts.splitlines():
+    line = line.strip()
+    if not line or line.startswith("#") or "=" not in line:
+        continue
+    key, value = line.split("=", 1)
+    pairs.append((key.strip(), value.strip()))
+
+source_text = "\n".join(read(p) for p in all_files([
+    "app/src/main/java/**/*.kt",
+    "app/src/main/res/**/*.xml",
+    "app/src/main/AndroidManifest.xml",
+]))
+broken = [f"{k}={v}" for k, v in pairs if v not in source_text]
+check("3. 数据契约无丢失", not broken, f"{len(pairs)} 项，丢失 {len(broken)}: {', '.join(broken)}" if broken else f"{len(pairs)} 项全在")
+
+# ---------------------------------------------------------------- 4. 资源引用
+value_names: dict[str, set[str]] = {}
+for xml in RES.glob("values*/**/*.xml"):
+    text = read(xml)
+    for kind, name in re.findall(r'<(string|color|dimen|style|array|integer|bool|plurals)[^>]+name="([^"]+)"', text):
+        value_names.setdefault(kind, set()).add(name)
+
+file_names: dict[str, set[str]] = {}
+for sub in ("drawable", "color", "mipmap-anydpi-v26", "layout", "layout-sw600dp"):
+    directory = RES / sub
+    if directory.exists():
+        file_names[sub] = {p.stem for p in directory.glob("*") if p.is_file()}
+
+# 统一资源表：layout-sw600dp 与 layout 合并；color 既可能在 values 也可能在 res/color（状态列表）
+known: dict[str, set[str]] = dict(value_names)
+known["drawable"] = file_names.get("drawable", set())
+known["color"] = known.get("color", set()) | file_names.get("color", set())
+known["mipmap"] = file_names.get("mipmap-anydpi-v26", set())
+known["layout"] = file_names.get("layout", set()) | file_names.get("layout-sw600dp", set())
+known["id"] = set()
+for xml in RES.glob("layout*/**/*.xml"):
+    known["id"].update(re.findall(r'@\+id/([A-Za-z0-9_]+)', read(xml)))
+
+# 收集所有引用（XML + Kotlin）
+all_text = source_text
+refs: set[tuple[str, str]] = set()
+for kind, name in re.findall(r'(?<![\w+@])@(string|color|dimen|style|array|mipmap|drawable|layout|id)/([A-Za-z0-9_.]+)', all_text):
+    refs.add((kind, name))
+# 排除 KDoc 中的通配写法（如 R.color.hx_dot_*），它不是真实引用
+for kind, name in re.findall(r'\bR\.(string|color|dimen|style|array|mipmap|drawable|layout|id)\.([A-Za-z0-9_]+)(?![\w*])', all_text):
+    refs.add((kind, name))
+
+unresolved: list[str] = []
+for k, v in sorted(refs):
+    if k not in known or v in known[k]:
+        continue
+    # AAPT2 把 style 名中的点转成下划线生成 R 字段：Text.HyperFix.Segment -> Text_HyperFix_Segment
+    if k == "style" and v.replace("_", ".") in known[k]:
+        continue
+    unresolved.append(f"@{k}/{v}")
+check("4. 资源引用完整", not unresolved,
+      f"{len(refs)} 个引用，未解析 {len(unresolved)}: {', '.join(unresolved[:20])}" if unresolved
+      else f"{len(refs)} 个引用全部解析")
+
+# ---------------------------------------------------------------- 5. 双布局 ID 一致
+layout_pairs = []
+for phone in sorted((RES / "layout").glob("*.xml")):
+    wide = RES / "layout-sw600dp" / phone.name
+    if wide.exists():
+        layout_pairs.append((phone, wide))
+
+id_diff = []
+for phone, wide in layout_pairs:
+    a = set(re.findall(r'@\+id/([A-Za-z0-9_]+)', read(phone)))
+    b = set(re.findall(r'@\+id/([A-Za-z0-9_]+)', read(wide)))
+    if a != b:
+        id_diff.append(f"{phone.name}(仅手机:{sorted(a-b)}, 仅大屏:{sorted(b-a)})")
+check("5. layout / layout-sw600dp 的 View ID 一致", not id_diff,
+      f"{len(layout_pairs)} 对布局，差异 {len(id_diff)}: {'; '.join(id_diff)}" if id_diff
+      else f"{len(layout_pairs)} 对布局 ID 完全一致")
+
+# ---------------------------------------------------------------- 6. 壁纸残留
+app_text = "\n".join(read(p) for p in all_files([
+    "app/src/main/java/**/*.kt", "app/src/main/res/**/*.xml",
+]))
+wallpaper_hits = []
+for pattern in ("wallpaper", "Wallpaper", "壁纸", "ACTION_OPEN_DOCUMENT", "takePersistableUriPermission"):
+    for p in all_files(["app/src/main/java/**/*.kt", "app/src/main/res/**/*.xml"]):
+        if pattern in read(p):
+            wallpaper_hits.append(f"{p.relative_to(ROOT)}:{pattern}")
+check("6. 自定义壁纸残留为 0", not wallpaper_hits,
+      f"{len(wallpaper_hits)} 处: {', '.join(wallpaper_hits[:10])}" if wallpaper_hits else "0 处")
+
+# ---------------------------------------------------------------- 7. Kotlin 注释陷阱
+bad_comments = []
+for p in all_files(["app/src/main/java/**/*.kt"]):
+    for i, line in enumerate(read(p).splitlines(), 1):
+        if "/*" in line and re.search(r'(ui|res)/\*|\*Page\.kt|ui/pages/\*', line):
+            bad_comments.append(f"{p.name}:{i}")
+check("7. Kotlin 注释无 /* 路径通配", not bad_comments,
+      f"{len(bad_comments)} 处: {', '.join(bad_comments)}" if bad_comments else "0 处")
+
+# ---------------------------------------------------------------- 8. 构建产物
+artifacts = []
+for pattern in ("**/*.class", "**/*.apk", "**/*.dex", "**/res.zip", "build/**/*", "out/**/*"):
+    artifacts.extend(str(p.relative_to(ROOT)) for p in ROOT.glob(pattern) if p.is_file())
+check("8. 仓库无构建产物", not artifacts,
+      f"{len(artifacts)} 个: {', '.join(artifacts[:10])}" if artifacts else "0 个")
+
+# ---------------------------------------------------------------- 输出
+print("=" * 72)
+print("MiSoundX 仓库静态校验")
+print("=" * 72)
+for line in checks:
+    print(line)
+print("=" * 72)
+if errors:
+    print(f"结果：失败，共 {len(errors)} 项未通过")
+    sys.exit(1)
+print(f"结果：全部通过（{len(checks)} 项）")

@@ -1,0 +1,35 @@
+# ---- Gradle / 构建产物 ----
+.gradle/
+build/
+app/build/
+out/
+*.apk
+*.dex
+*.class
+*.zip
+
+# ---- 本地工具链与依赖（体积大，不入库）----
+.toolchain/
+local.properties
+libs/*.jar
+app/libs/*.jar
+
+# ---- IDE ----
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# ---- 日志与临时文件 ----
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+
+# ---- 操作系统 ----
+.DS_Store
+Thumbs.db
+desktop.ini

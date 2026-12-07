@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  深色 token —— 与 HyperExtreme 深色规范对齐：
+    页面底纯黑 #000000；surfaceContainer #242424；主色 #277AF7；
+    次级文字 50% 白、动作图标 40% 白；状态用淡染 + 图标 tint。
+  字号 / 字重不随深浅变化（见 values/themes.xml）。
+-->
+<resources>
+    <!-- 页面背景：纯黑，与启动遮罩一致 -->
+    <color name="hx_bg">#000000</color>
+    <color name="hx_card">#242424</color>
+    <color name="hx_card_alt">#292929</color>
+
+    <!-- 文字层级 -->
+    <color name="hx_text_primary">#F2F2F2</color>
+    <color name="hx_text_secondary">#80FFFFFF</color>
+    <color name="hx_text_actions">#66FFFFFF</color>
+    <color name="hx_text_disabled">#666666</color>
+
+    <!-- 分割线：12% 白 -->
+    <color name="hx_divider">#1FFFFFFF</color>
+
+    <!-- 强调色 -->
+    <color name="hx_accent">#277AF7</color>
+    <color name="hx_accent_text">#4788FF</color>
+    <color name="hx_on_accent">#FFFFFF</color>
+    <!-- 选中态：onBackground @ 12% -->
+    <color name="hx_accent_container">#1FFFFFFF</color>
+    <color name="hx_tertiary_container">#2B3B54</color>
+    <color name="hx_switch_track">#59277AF7</color>
+
+    <!-- 状态色 -->
+    <color name="status_ok_bg">#1A3825</color>
+    <color name="status_warn_bg">#3A2B14</color>
+    <color name="status_err_bg">#3D1C1C</color>
+    <color name="status_ok_glyph">#36D167</color>
+    <color name="status_warn_glyph">#E08A2B</color>
+    <color name="status_err_glyph">#DC3545</color>
+    <color name="hx_dot_ok">#36D167</color>
+    <color name="hx_dot_warn">#E08A2B</color>
+    <color name="hx_dot_err">#DC3545</color>
+    <color name="hx_icon_bg">#FFFFFF</color>
+
+    <!-- 玻璃底 -->
+    <color name="glass_base_top">#000000</color>
+    <color name="glass_base_bottom">#0B1018</color>
+    <color name="glass_blob_1">#2E277AF7</color>
+    <color name="glass_blob_2">#1F36D167</color>
+    <color name="glass_blob_3">#14277AF7</color>
+    <color name="glass_card">#242424</color>
+    <color name="glass_stroke">#1FFFFFFF</color>
+    <color name="glass_inner">#292929</color>
+    <color name="glass_stroke_weak">#1FFFFFFF</color>
+    <color name="glass_pill">#292929</color>
+
+    <!-- 悬浮导航 -->
+    <color name="glass_nav">#242424</color>
+    <color name="glass_nav_active">#1FFFFFFF</color>
+    <color name="glass_nav_tint">#A6000000</color>
+    <color name="glass_nav_stroke">#26FFFFFF</color>
+    <color name="nav_inactive">#66FFFFFF</color>
+
+    <!-- 按钮 -->
+    <color name="glass_btn">#434343</color>
+    <color name="glass_btn_pressed">#505050</color>
+    <color name="glass_btn_disabled">#242424</color>
+    <color name="glass_btn_stroke">#00000000</color>
+    <color name="glass_btn_text">#F2F2F2</color>
+    <color name="glass_btn_text_disabled">#666666</color>
+    <color name="glass_btn_primary">#277AF7</color>
+    <color name="glass_btn_primary_pressed">#1B62D6</color>
+    <color name="glass_btn_tint">#277AF7</color>
+    <color name="glass_btn_tint_pressed">#1B62D6</color>
+    <color name="btn_focus_stroke">#277AF7</color>
+
+    <!-- 关闭态开关 -->
+    <color name="switch_off_thumb">#666666</color>
+    <color name="switch_off_track">#33666666</color>
+
+    <!-- 启动遮罩 -->
+    <color name="scrim_solid">#000000</color>
+    <color name="scrim_mid">#59000000</color>
+    <color name="scrim_clear">#00000000</color>
+    <color name="launch_bg">#000000</color>
+
+    <!-- 交互光效 -->
+    <color name="glow_tap">#66277AF7</color>
+    <color name="glow_drag">#3D277AF7</color>
+</resources>

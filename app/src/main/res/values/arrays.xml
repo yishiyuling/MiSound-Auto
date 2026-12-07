@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- LSPosed 默认作用域；只勾目标应用，不要勾系统框架 -->
+    <string-array name="xposed_scope">
+        <item>com.miui.misound</item>
+    </string-array>
+</resources>

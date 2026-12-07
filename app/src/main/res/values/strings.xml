@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MiSound Auto</string>
+    <string name="xposed_desc">独立的小米音效控制模块：读取音效状态、按设备自动切换、抓取运行日志。</string>
+
+    <!-- 导航 -->
+    <string name="nav_home">主页</string>
+    <string name="nav_settings">设置</string>
+
+    <!-- 主页 -->
+    <string name="row_status">模块状态</string>
+    <string name="row_beat">注入来源</string>
+    <string name="row_target">目标应用</string>
+    <string name="row_rules">已装规则</string>
+    <string name="row_last_write">最近切换</string>
+
+    <string name="status_never">未检测到注入</string>
+    <string name="status_alive">运行中 · %1$s</string>
+    <string name="status_standby">已注入 · 待命 %1$s</string>
+    <string name="beat_none">未收到心跳</string>
+    <string name="target_missing">未安装 %1$s</string>
+    <string name="target_ok">%1$s · %2$s</string>
+    <string name="last_write_none">暂无 · 去音质音效里切换一次</string>
+
+    <string name="age_just_now">刚刚</string>
+    <string name="age_seconds">%1$d 秒前</string>
+    <string name="age_minutes">%1$d 分钟前</string>
+    <string name="age_hours">%1$d 小时前</string>
+
+    <string name="section_test">切换</string>
+    <string name="btn_misound">小米音效</string>
+    <string name="btn_dolby">杜比</string>
+    <string name="btn_none">原声</string>
+    <string name="btn_spatial_on">沉浸声 开</string>
+    <string name="btn_spatial_off">沉浸声 关</string>
+    <string name="toast_cmd">已下发命令，2 秒内生效（需目标应用在运行）</string>
+
+    <!-- 设置 -->
+    <string name="switch_master">启用模块</string>
+    <string name="switch_master_sub">关闭后所有规则停止工作</string>
+    <string name="switch_auto">蓝牙自动切原声</string>
+    <string name="switch_auto_sub">断开后恢复你上次手动选的档位</string>
+    <string name="switch_spatial">杜比时自动开沉浸声</string>
+    <string name="switch_spatial_sub">切到杜比全景声后同步打开沉浸声</string>
+    <string name="switch_spatial_restore">切走时还原沉浸声</string>
+    <string name="switch_spatial_restore_sub">只还原模块自己打开的那次</string>
+
+    <string name="version_fmt">v%1$s · 目标 %2$s</string>
+    <string name="nav_about">关于</string>
+    <string name="about_version">版本</string>
+    <string name="about_target">目标应用</string>
+    <string name="about_engine">接管方式</string>
+    <string name="about_engine_value">偏好回调（不写系统设置）</string>
+    <string name="about_placeholder">模块状态、档位切换与日志抓取入口都集中在对应的页面。</string>
+    <string name="about_capture_log">抓取日志</string>
+    <string name="about_capture_log_sub">复制运行日志到剪贴板，便于反馈问题</string>
+    <string name="about_capture_action">抓取</string>
+    <string name="toast_log_captured">已复制 %1$d 条日志</string>
+    <string name="toast_log_empty">暂无日志可抓取</string>
+    <string name="section_state">状态</string>
+    <string name="section_general">通用</string>
+    <string name="switch_hz">优先高刷新率</string>
+    <string name="switch_hz_sub">仅本窗口申请，系统可覆盖</string>
+    <string name="state_on">开</string>
+    <string name="state_off">关</string>
+</resources>

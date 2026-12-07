@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 主按钮底色：HyperOS 蓝，浅色 #3482FF / 深色 #277AF7（与 miuix 主按钮同源） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/glass_btn_primary" />
+    <corners android:radius="@dimen/btn_radius" />
+</shape>

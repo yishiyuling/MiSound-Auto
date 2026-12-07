@@ -1,0 +1,6 @@
+-keep class com.hyperfix.misoundfix.ModuleEntry { *; }
+-keep class com.hyperfix.misoundfix.hook.** { *; }
+-keep class com.hyperfix.misoundfix.core.LogProvider { *; }
+-keepclassmembers class * implements de.robv.android.xposed.IXposedHookLoadPackage { *; }
+-dontwarn de.robv.android.xposed.**
+-dontwarn android.app.**

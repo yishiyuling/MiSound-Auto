@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  深色主题。
+
+  官方深色模式 PDF：「深色模式下的字号与字重跟浅色模式下保持一致」
+  → 字阶/字重不随深浅变化（全部定义在 values/themes.xml，本文件只覆盖颜色相关项）。
+-->
+<resources>
+    <style name="Theme.HyperFix" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/hx_accent</item>
+        <item name="android:colorPrimaryDark">@color/glass_base_top</item>
+        <item name="android:colorAccent">@color/hx_accent</item>
+        <item name="android:windowBackground">@color/launch_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/launch_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="android:textColorPrimary">@color/hx_text_primary</item>
+        <item name="android:textColorSecondary">@color/hx_text_secondary</item>
+        <item name="android:textColorHighlight">@color/hx_accent_container</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <!-- values-night 同名 style 是整体替换，字体族必须在这里再写一遍 -->
+        <item name="android:fontFamily">sans-serif</item>
+        <!-- 已提供 -night 资源，禁用系统强制反色避免冲突 -->
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

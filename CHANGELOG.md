@@ -1,0 +1,95 @@
+# 变更日志
+
+本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
+
+## v0.20.0（versionCode 31）
+
+- 品牌更名：应用名、LSPosed 模块名与日志标签统一为 **MiSound Auto** / `MiSoundAuto`；产物名改为 `MiSound-Auto-<version>.apk`（包名 `com.hyperfix.misoundx` 不变，避免 LSPosed 视为新模块导致配置丢失）
+- 应用图标替换为提供的「MiSound Auto」图片：裁剪水印、去白底，作为自适应图标前景；背景改为白色贴合原图；主题图标（monochrome）保留原矢量轮廓
+- 同步版本号到 Config / Gradle / 构建脚本 / README
+
+## v0.19.0（versionCode 30）
+
+- 关于页新增「抓取日志」入口：一键把运行日志复制到剪贴板，便于反馈问题；风格复用现有行式卡片与 Action 按钮
+- 统一导航栏图标与文字：图标尺寸由 `nav_icon_size` 统一控制（手机底部导航与大屏 rail 一致），文字统一 `nav_text_size` 12sp，整体居中
+- 代码自检：核对调用顺序、接口契约、资源引用与双布局 ID 一致性，修复文字大小 px↔sp 重复换算的精度隐患
+- 同步版本号到 Config / Gradle / 构建脚本 / README
+
+## v0.18.0（versionCode 29）
+
+- **移除「日志」页签与整个日志显示页面**：底部导航/大屏 rail 由四页改为三页（主页 / 设置 / 关于）
+- **移除设置页「详细日志」开关及 Hook 侧回显行**：不再提供该开关，避免开关状态与日志表现持续纠缠
+- 删除 `LogPage.kt`、`page_log.xml`（手机 + 大屏）及相关字符串与状态类；清理宿主中的日志渲染/复制/清空逻辑
+- 底层日志仓库保留：心跳、档位、沉浸声上报、「最近切换」仍依赖它，业务逻辑不变
+- 同步版本号到 Config / Gradle / 构建脚本 / README
+
+## v0.17.3（versionCode 28）
+
+- 修复「关闭详细日志后日志页仍能看到 D 行」的残留问题：v0.17.2 只堵了新 D 行的写入，
+  但 `LogRepo.attach()` 启动时会从 `hook.log` 恢复关闭之前写的历史 D 行，
+  日志页一直显示，看起来就像开关没生效
+- 新增 `LogRepo.append()` 终极闸门：详细日志关闭时任何来源的 D 行都不入库
+- 日志页渲染时按开关过滤 D 行：关闭后历史 D 行也隐藏，重新打开后历史内容仍在（不删除）
+- 同步版本号到 Config / Gradle / 构建脚本 / README
+
+## v0.17.2（versionCode 27）
+
+- **找到真机上关日志后仍冒 D 行的真正漏网之鱼**：那行 `D/UI 按钮恢复（700ms）«module»`
+  来自模块 UI 自身（`MainActivity.flashLoading()` 直写 `LogRepo.append(..., "D", ...)`），
+  并不经过 Hook 侧的 `HookLog.d()` / `LiveConfig.detailAllowed()` 闸门
+- 模块侧 D 行统一改走 `LogRepo.d(context, tag, msg)`，开关关闭时直接丢弃；
+  `LogProvider.append` 再兜底拦截所有来源的 D 行，I/W/E 必要日志不受影响
+- 持久化 Hook 侧详细日志实际值，模块进程重建后设置页不再误显示「Hook 侧：未连接」
+- 同步版本号到 Config / Gradle / 构建脚本 / README
+
+## v0.17.1（versionCode 26）
+
+- 修复「详细日志」已关闭但 D 级日志仍持续输出：配置读取失败时改为 fail-closed（按关闭处理），
+  运行时缓存初值改为 false，避免沿用旧值；I/W/E 必要日志不受影响
+- 配置不可读时输出一条 I 级可见日志，便于确认"已按关闭处理"
+- 同步版本号到 Config / Gradle / 构建脚本 / README
+
+## v0.17.0（versionCode 25）
+
+- 参考 HyperExtreme 的设计理念做针对性架构重构；**不复制代码、不迁移 Compose**
+- `MainActivity` 750 → 603 行，拆出 `HomePage` / `SettingsPage` / `LogPage` / `AboutPage` 四个 Binder
+- 新增 `UiState.kt`（状态对象化）、`UiMetrics.kt`（度量单一来源）、`Haptics.kt`（触感单一入口）
+- 新增 `hook/ConfigFlag.kt`，统一跨进程配置读取
+- 12 项数据契约全部保留，行为等价
+
+## v0.16.2
+
+- 彻底修复「详细日志」开关：`XSharedPreferences` 读取前强制 `reload()`，新增 `contains()` 区分键缺失与 `false`
+- `HookLog.always()` 输出开关变化的 I 级可见日志；LiveConfig TTL 降至 500ms，读失败不推进时间戳
+- 移除全部自定义壁纸相关功能、入口、状态与依赖
+- 移除「跟随系统取色（Monet）」「关于本模块」「柔光玻璃」描述
+
+## v0.16.1
+
+- 再次排查详细日志开关：IPC 返回值改为可空 `Boolean?`，移除自定义 Switch 样式
+- 自定义壁纸新增 SAF 上传图片（`ACTION_OPEN_DOCUMENT` + 持久化 URI 授权 + 大图下采样）
+- 后续按需求整体移除壁纸功能（见 v0.16.2）
+
+## v0.16.0
+
+- 档位按钮改为状态型选择按钮，仅当前档位高亮，随 Hook 上报实时同步
+- 设置页新增「Hook 侧实际值」回显，解决开关状态不可见问题
+- 删除设置菜单中的「关于本模块」
+
+## v0.15.x
+
+- 修复真机截图中的三处异常：卡片被画成椭圆（超椭圆方程误用）、中文显示手写体（未指定具体字体族）、设置页长卡片与底部导航重叠
+- `SquircleDrawable` 改为「圆角矩形 + 四角超椭圆弧」，面积误差 <0.2%
+- 主题显式指定 `MiSans` 字体族
+
+## v0.14.0
+
+- 从零重建界面 UI，对齐澎湃 OS 4 设计语言
+- 统一设计 token：4dp 栅格、间距、圆角、字阶、色彩、图标与交互反馈
+- 大屏采用 Navigation rail，手机采用底部悬浮胶囊导航
+
+## v0.13.0 及更早
+
+- P0：注入目标进程、心跳、探针、候选键快照、写入观察器
+- P1/P2：档位切换引擎、沉浸声联动、蓝牙联动、跨进程日志通道
+- 界面历经 Miuix / HyperExtreme 玻璃拟态对齐、RenderNode 模糊、顶栏渐进模糊等阶段

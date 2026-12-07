@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  设计 token · 主题与组件样式
+
+  本轮视觉适配对齐 HyperExtreme / HyperOS（miuix）规范：
+    - 字体走系统 sans-serif（HyperOS 上即 MiSans）；正文统一 Medium(500)，
+      只有分组小标题保留 Bold —— 对应 miuix 的 subtitle 档位。
+    - 字阶对齐：页面标题 20 / 卡片标题 17 / 行标题 16 / 分组 14 /
+      按钮 17 / 取值与注释 13 / 导航与状态 11 / 日志等宽 11。
+    - 卡片 16dp squircle、行高 ≥56dp、按钮 48dp、顶栏 52dp。
+  深浅两套共用同一组字号字重；只改样式与数值，不改 style 名。
+-->
+<resources>
+
+    <!-- ================= 主题 ================= -->
+    <style name="Theme.HyperFix" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/hx_accent</item>
+        <item name="android:colorPrimaryDark">@color/glass_base_top</item>
+        <item name="android:colorAccent">@color/hx_accent</item>
+        <item name="android:windowBackground">@color/launch_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/launch_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="android:textColorPrimary">@color/hx_text_primary</item>
+        <item name="android:textColorSecondary">@color/hx_text_secondary</item>
+        <item name="android:textColorHighlight">@color/hx_accent_container</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <!-- 系统族名：HyperOS 上为 MiSans；不打包字体文件，第三方 ROM 自动回退 -->
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <!-- 启动遮罩：纯色、无图标、与首帧同色 -->
+    <style name="Theme.HyperFix.Splash" parent="Theme.HyperFix">
+        <item name="android:windowBackground">@color/launch_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">false</item>
+    </style>
+
+    <!-- ================= 容器 ================= -->
+
+    <!-- 卡片：玻璃底 + 连续圆角（运行时由 applyCardBackgrounds 替换为 SquircleDrawable） -->
+    <style name="Widget.HyperFix.Card" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:padding">@dimen/card_padding</item>
+        <item name="android:elevation">0dp</item>
+        <item name="android:clipToPadding">false</item>
+    </style>
+
+    <!-- 卡片内嵌区：日志框等 -->
+    <style name="Widget.HyperFix.Inner" parent="">
+        <item name="android:background">@drawable/bg_card_inner</item>
+        <item name="android:padding">@dimen/card_inner_padding</item>
+    </style>
+
+    <!-- 分割线：卡片内分隔，缩进与行内文字对齐 -->
+    <style name="Widget.HyperFix.Divider" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">@dimen/divider_height</item>
+        <item name="android:background">@color/hx_divider</item>
+    </style>
+
+    <!-- 列表行：主文字 + 副文字 + 右侧控件 -->
+    <style name="Widget.HyperFix.Row" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">@dimen/row_min_height</item>
+        <item name="android:paddingTop">@dimen/row_padding_v</item>
+        <item name="android:paddingBottom">@dimen/row_padding_v</item>
+    </style>
+
+    <!-- 行内文字组（标题 + 副标题竖排），占满剩余空间 -->
+    <style name="Widget.HyperFix.RowText" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <!-- ================= 文本 ================= -->
+
+    <!-- 顶栏页面标题：20sp / Medium -->
+    <style name="Text.HyperFix.PageTitle" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/hx_text_primary</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- 卡片内首行主信息：17sp / Medium -->
+    <style name="Text.HyperFix.CardTitle" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/hx_text_primary</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- 列表行主文字：16sp / Medium -->
+    <style name="Text.HyperFix.RowTitle" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/hx_text_primary</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <!-- 列表行副文字：13sp / Medium / 60%（深色 50%） -->
+    <style name="Text.HyperFix.RowSub" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/hx_text_secondary</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+    </style>
+
+    <!-- 列表行右侧取值：右对齐、最多两行、超长省略 -->
+    <style name="Text.HyperFix.RowValue" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">end</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/hx_text_secondary</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxWidth">180dp</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- 分组小标题：对应 miuix subtitle —— 14sp / Bold，独立于卡片 -->
+    <style name="Text.HyperFix.SectionHeader" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">4dp</item>
+        <item name="android:layout_marginTop">@dimen/section_top_gap</item>
+        <item name="android:layout_marginBottom">@dimen/section_bottom_gap</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/hx_text_secondary</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <!-- 文字按钮（复制/清空这类轻操作） -->
+    <style name="Text.HyperFix.Action" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/hx_accent_text</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:minHeight">@dimen/btn_height</item>
+        <item name="android:background">@drawable/bg_action_ripple</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- 日志正文：等宽 -->
+    <style name="Text.HyperFix.Log" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textColor">@color/hx_text_secondary</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+        <item name="android:textIsSelectable">true</item>
+    </style>
+
+    <!-- ================= 按钮 ================= -->
+
+    <!-- 档位按钮 · 选中态：主色实底 + 白字（当前实际档位） -->
+    <style name="Text.HyperFix.SegmentSelected" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">@dimen/btn_height</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <!-- 分段控件对应 miuix subtitle：14sp / Bold -->
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/hx_on_accent</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:background">@drawable/bg_btn_primary_state</item>
+        <item name="android:paddingStart">@dimen/btn_padding_h</item>
+        <item name="android:paddingEnd">@dimen/btn_padding_h</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- 档位按钮 · 未选中态：与选中态尺寸完全一致，切换不跳版 -->
+    <style name="Text.HyperFix.Segment" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">@dimen/btn_height</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <!-- 分段控件对应 miuix subtitle：14sp / Bold -->
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/glass_btn_text</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:background">@drawable/bg_btn_ghost_state</item>
+        <item name="android:paddingStart">@dimen/btn_padding_h</item>
+        <item name="android:paddingEnd">@dimen/btn_padding_h</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- 主要按钮：主色实底 + 白字 -->
+    <style name="Text.HyperFix.ButtonPrimary" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">@dimen/btn_height</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/hx_on_accent</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:background">@drawable/bg_btn_primary_state</item>
+        <item name="android:paddingStart">@dimen/btn_padding_h</item>
+        <item name="android:paddingEnd">@dimen/btn_padding_h</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- 次要按钮：玻璃底 + 主文字色 -->
+    <style name="Text.HyperFix.ButtonGhost" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">@dimen/btn_height</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/glass_btn_text</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:background">@drawable/bg_btn_ghost_state</item>
+        <item name="android:paddingStart">@dimen/btn_padding_h</item>
+        <item name="android:paddingEnd">@dimen/btn_padding_h</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- ================= 导航 ================= -->
+
+    <!--
+      导航项：图标在上、文字在下，整体在可用空间内居中。
+      gravity=center 同时管水平与竖直；drawableTop 的尺寸由代码用
+      nav_icon_size 统一设置 bounds（手机与 rail 共用本样式，尺寸不再各写一套）。
+    -->
+    <style name="Text.HyperFix.NavItem" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">@dimen/nav_item_height</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">@dimen/nav_text_size</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/nav_inactive</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:drawablePadding">@dimen/nav_icon_text_gap</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">none</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- 顶栏状态胶囊 -->
+    <style name="Text.HyperFix.StatusPill" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/hx_text_secondary</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:background">@drawable/bg_pill</item>
+        <item name="android:paddingStart">@dimen/status_pill_padding_h</item>
+        <item name="android:paddingEnd">@dimen/status_pill_padding_h</item>
+        <item name="android:paddingTop">@dimen/status_pill_padding_v</item>
+        <item name="android:paddingBottom">@dimen/status_pill_padding_v</item>
+    </style>
+
+    <!--
+      Switch 保持系统默认样式（只覆盖 thumb/track 着色），
+      避免自定义 parent 覆盖澎湃 OS 的拨动动画。
+    -->
+
+</resources>

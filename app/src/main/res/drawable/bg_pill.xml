@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 胶囊：全圆角，用于顶栏状态、选中态 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/glass_pill" />
+    <corners android:radius="@dimen/status_pill_radius" />
+</shape>

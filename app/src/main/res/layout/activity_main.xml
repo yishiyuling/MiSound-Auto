@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  主框架（手机）。
+
+  【层级】渐变底 → 内容层（从顶栏与导航下方穿过）→ 交互光效层 → 底部渐隐带
+         → 顶栏玻璃 → 悬浮导航玻璃
+  内容层压在最底，玻璃层浮在上面 —— 这是"柔光玻璃"能采到身后内容的前提。
+
+  【大屏】本文件仅用于手机；sw600dp 起使用 layout-sw600dp/activity_main.xml
+         （官方要求大屏以 Navigation rail 取代底部导航条）。
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_glass_page"
+    android:fitsSystemWindows="true">
+<!-- 内容层：四页在此 inflate，页面自身负责内边距 -->
+    <FrameLayout
+        android:id="@+id/pageContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- 交互光效层：官方 OS4「感知交互行为，用灵动的光效响应操作」。只画不吃触摸 -->
+    <com.hyperfix.misoundx.ui.LightGlowOverlay
+        android:id="@+id/glowOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- 底部渐隐带：75dp，底实顶虚，让内容从悬浮导航下方淡出 -->
+    <View
+        android:id="@+id/bottomScrim"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/bottom_fade_height"
+        android:layout_gravity="bottom"
+        android:background="@drawable/bg_bottom_scrim" />
+
+    <!-- 顶栏玻璃：上实下虚 -->
+    <com.hyperfix.misoundx.ui.GlassSurfaceLayout
+        android:id="@+id/topBar"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/topbar_height"
+        android:layout_gravity="top">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/page_gutter"
+            android:paddingEnd="@dimen/page_gutter">
+
+            <TextView
+                android:id="@+id/tvTitle"
+                style="@style/Text.HyperFix.PageTitle"
+                android:text="@string/app_name" />
+
+            <TextView
+                android:id="@+id/tvTopStatus"
+                style="@style/Text.HyperFix.StatusPill"
+                android:text="@string/status_never" />
+        </LinearLayout>
+    </com.hyperfix.misoundx.ui.GlassSurfaceLayout>
+
+    <!-- 悬浮导航玻璃 -->
+    <com.hyperfix.misoundx.ui.GlassSurfaceLayout
+        android:id="@+id/navBar"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/nav_height"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="@dimen/nav_side_margin"
+        android:layout_marginEnd="@dimen/nav_side_margin"
+        android:layout_marginBottom="@dimen/nav_bottom_margin">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/nav_inner_padding"
+            android:paddingEnd="@dimen/nav_inner_padding"
+            android:paddingTop="@dimen/nav_inner_padding"
+            android:paddingBottom="@dimen/nav_inner_padding">
+
+            <TextView
+                android:id="@+id/tabHome"
+                style="@style/Text.HyperFix.NavItem"
+                android:drawableTop="@drawable/ic_nav_home"
+                android:text="@string/nav_home" />
+
+            <TextView
+                android:id="@+id/tabSettings"
+                style="@style/Text.HyperFix.NavItem"
+                android:drawableTop="@drawable/ic_nav_settings"
+                android:text="@string/nav_settings" />
+
+            <TextView
+                android:id="@+id/tabAbout"
+                style="@style/Text.HyperFix.NavItem"
+                android:drawableTop="@drawable/ic_nav_about"
+                android:text="@string/nav_about" />
+        </LinearLayout>
+    </com.hyperfix.misoundx.ui.GlassSurfaceLayout>
+
+</FrameLayout>

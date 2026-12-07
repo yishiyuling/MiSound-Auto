@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  主框架（大屏：sw600dp 起，折叠屏内屏 / 平板）
+
+  【官方依据】《大屏应用UX体验标准》dev.mi.com/xiaomihyperos/documentation/detail?pId=2040
+    「大屏断点区间内，如平板横屏状态下，使用侧边导航栏（Navigation rail）、导航抽屉
+      （Navigation drawer）取代底部导航条（Navigation Bar）进行应用内的导航」
+    「按钮、列表、输入框等置于页面内的组件具有最大宽度限制，不会被横向拉伸占满整个屏幕的宽度空间」
+
+  与手机版的差异：
+    1. 底部悬浮导航条 → 左侧 Navigation rail（竖排，图标在上文字在下）
+    2. 无底部渐隐带（没有底部导航需要遮）
+    3. 内容区限宽居中（content_max_width），不随屏幕横向拉伸
+    4. View ID 与手机版完全一致 —— MainActivity 无需判断布局分支
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_glass_page"
+    android:fitsSystemWindows="true"
+    android:orientation="horizontal">
+
+    <!-- ============ 左侧 Navigation rail ============ -->
+    <com.hyperfix.misoundx.ui.GlassSurfaceLayout
+        android:id="@+id/navBar"
+        android:layout_width="@dimen/rail_width"
+        android:layout_height="match_parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/rail_padding_h"
+            android:paddingEnd="@dimen/rail_padding_h"
+            android:paddingTop="@dimen/rail_padding_v"
+            android:paddingBottom="@dimen/rail_padding_v">
+
+            <TextView
+                android:id="@+id/tabHome"
+                style="@style/Text.HyperFix.NavItem"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/rail_item_height"
+                android:layout_weight="0"
+                android:drawableTop="@drawable/ic_nav_home"
+                android:text="@string/nav_home" />
+
+            <TextView
+                android:id="@+id/tabSettings"
+                style="@style/Text.HyperFix.NavItem"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/rail_item_height"
+                android:layout_marginTop="@dimen/row_gap"
+                android:layout_weight="0"
+                android:drawableTop="@drawable/ic_nav_settings"
+                android:text="@string/nav_settings" />
+
+            <TextView
+                android:id="@+id/tabAbout"
+                style="@style/Text.HyperFix.NavItem"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/rail_item_height"
+                android:layout_marginTop="@dimen/row_gap"
+                android:layout_weight="0"
+                android:drawableTop="@drawable/ic_nav_about"
+                android:text="@string/nav_about" />
+        </LinearLayout>
+    </com.hyperfix.misoundx.ui.GlassSurfaceLayout>
+
+    <!-- ============ 右侧内容区 ============ -->
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1">
+<!-- 内容层 -->
+        <FrameLayout
+            android:id="@+id/pageContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- 交互光效层 -->
+        <com.hyperfix.misoundx.ui.LightGlowOverlay
+            android:id="@+id/glowOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- 底部渐隐带：大屏无底部导航，保留但高度为 0 以保持 ID 一致 -->
+        <View
+            android:id="@+id/bottomScrim"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/bg_bottom_scrim" />
+
+        <!-- 顶栏玻璃 -->
+        <com.hyperfix.misoundx.ui.GlassSurfaceLayout
+            android:id="@+id/topBar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/topbar_height"
+            android:layout_gravity="top">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/page_gutter"
+                android:paddingEnd="@dimen/page_gutter">
+
+                <TextView
+                    android:id="@+id/tvTitle"
+                    style="@style/Text.HyperFix.PageTitle"
+                    android:text="@string/app_name" />
+
+                <TextView
+                    android:id="@+id/tvTopStatus"
+                    style="@style/Text.HyperFix.StatusPill"
+                    android:text="@string/status_never" />
+            </LinearLayout>
+        </com.hyperfix.misoundx.ui.GlassSurfaceLayout>
+    </FrameLayout>
+
+</LinearLayout>

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 只查询目标应用是否安装，不做全包枚举，避免 QUERY_ALL_PACKAGES -->
+    <queries>
+        <package android:name="com.miui.misound" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.HyperFix">
+
+        <activity
+            android:name=".ui.SplashActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.HyperFix.Splash">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.HyperFix" />
+
+        <!-- 跨进程日志通道：被 Hook 的进程通过 ContentResolver.call 写入，模块进程接收。
+             使用 IPC token 校验，见 core/LogProvider.kt 的说明 -->
+        <provider
+            android:name=".core.LogProvider"
+            android:authorities="com.hyperfix.misoundx.logs"
+            android:enabled="true"
+            android:exported="true" />
+
+        <!-- ===== LSPosed 模块声明 ===== -->
+        <meta-data
+            android:name="xposedmodule"
+            android:value="true" />
+        <meta-data
+            android:name="xposeddescription"
+            android:value="@string/xposed_desc" />
+        <meta-data
+            android:name="xposedminversion"
+            android:value="93" />
+        <!-- 允许被 Hook 的进程通过 XSharedPreferences 读取模块配置（开关即时生效的关键） -->
+        <meta-data
+            android:name="xposedsharedprefs"
+            android:value="true" />
+        <meta-data
+            android:name="xposedscope"
+            android:resource="@array/xposed_scope" />
+    </application>
+
+</manifest>

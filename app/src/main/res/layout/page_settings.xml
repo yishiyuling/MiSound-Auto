@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  设置页。
+
+  【结构】通用卡（6 个开关行）
+  【本轮改动】
+    - 移除「跟随系统取色（Monet）」开关
+    - 移除全部背景图片相关设置与入口
+    - 删除「关于本模块」分组与版本卡片（版本信息移至「关于」页）
+    - Switch 回归主题默认样式，只覆盖 thumb/track 着色
+      （v0.15.0 的自定义 parent 会覆盖状态动画，导致"拨不动"）
+-->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/page_gutter"
+        android:paddingTop="@dimen/topbar_height"
+        android:paddingEnd="@dimen/page_gutter"
+        android:paddingBottom="@dimen/content_bottom_reserve">
+
+        <!-- ============ 通用 ============ -->
+        <TextView
+            style="@style/Text.HyperFix.SectionHeader"
+            android:text="@string/section_general" />
+
+        <LinearLayout
+            style="@style/Widget.HyperFix.Card"
+            android:tag="card">
+
+            <LinearLayout style="@style/Widget.HyperFix.Row">
+                <ImageView
+                    android:layout_width="@dimen/row_icon_size"
+                    android:layout_height="@dimen/row_icon_size"
+                    android:layout_marginEnd="@dimen/icon_text_gap"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_row_power"
+                    android:tint="@color/hx_text_secondary" />
+                <LinearLayout style="@style/Widget.HyperFix.RowText">
+                    <TextView
+                        style="@style/Text.HyperFix.RowTitle"
+                        android:text="@string/switch_master" />
+                    <TextView
+                        style="@style/Text.HyperFix.RowSub"
+                        android:text="@string/switch_master_sub" />
+                </LinearLayout>
+                <!-- 使用主题默认 Switch 样式（跟随系统控件），只覆盖着色 -->
+                <Switch
+                    android:id="@+id/switchEnable"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:showText="false"
+                    android:thumbTint="@color/switch_thumb"
+                    android:trackTint="@color/switch_track" />
+            </LinearLayout>
+
+            <View style="@style/Widget.HyperFix.Divider" />
+
+            <LinearLayout style="@style/Widget.HyperFix.Row">
+                <ImageView
+                    android:layout_width="@dimen/row_icon_size"
+                    android:layout_height="@dimen/row_icon_size"
+                    android:layout_marginEnd="@dimen/icon_text_gap"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_row_bluetooth"
+                    android:tint="@color/hx_text_secondary" />
+                <LinearLayout style="@style/Widget.HyperFix.RowText">
+                    <TextView
+                        style="@style/Text.HyperFix.RowTitle"
+                        android:text="@string/switch_auto" />
+                    <TextView
+                        style="@style/Text.HyperFix.RowSub"
+                        android:text="@string/switch_auto_sub" />
+                </LinearLayout>
+                <!-- 使用主题默认 Switch 样式（跟随系统控件），只覆盖着色 -->
+                <Switch
+                    android:id="@+id/switchAuto"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:showText="false"
+                    android:thumbTint="@color/switch_thumb"
+                    android:trackTint="@color/switch_track" />
+            </LinearLayout>
+
+            <View style="@style/Widget.HyperFix.Divider" />
+
+            <LinearLayout style="@style/Widget.HyperFix.Row">
+                <ImageView
+                    android:layout_width="@dimen/row_icon_size"
+                    android:layout_height="@dimen/row_icon_size"
+                    android:layout_marginEnd="@dimen/icon_text_gap"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_row_spatial"
+                    android:tint="@color/hx_text_secondary" />
+                <LinearLayout style="@style/Widget.HyperFix.RowText">
+                    <TextView
+                        style="@style/Text.HyperFix.RowTitle"
+                        android:text="@string/switch_spatial" />
+                    <TextView
+                        style="@style/Text.HyperFix.RowSub"
+                        android:text="@string/switch_spatial_sub" />
+                </LinearLayout>
+                <!-- 使用主题默认 Switch 样式（跟随系统控件），只覆盖着色 -->
+                <Switch
+                    android:id="@+id/switchSpatial"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:showText="false"
+                    android:thumbTint="@color/switch_thumb"
+                    android:trackTint="@color/switch_track" />
+            </LinearLayout>
+
+            <View style="@style/Widget.HyperFix.Divider" />
+
+            <LinearLayout style="@style/Widget.HyperFix.Row">
+                <ImageView
+                    android:layout_width="@dimen/row_icon_size"
+                    android:layout_height="@dimen/row_icon_size"
+                    android:layout_marginEnd="@dimen/icon_text_gap"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_row_history"
+                    android:tint="@color/hx_text_secondary" />
+                <LinearLayout style="@style/Widget.HyperFix.RowText">
+                    <TextView
+                        style="@style/Text.HyperFix.RowTitle"
+                        android:text="@string/switch_spatial_restore" />
+                    <TextView
+                        style="@style/Text.HyperFix.RowSub"
+                        android:text="@string/switch_spatial_restore_sub" />
+                </LinearLayout>
+                <!-- 使用主题默认 Switch 样式（跟随系统控件），只覆盖着色 -->
+                <Switch
+                    android:id="@+id/switchSpatialRestore"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:showText="false"
+                    android:thumbTint="@color/switch_thumb"
+                    android:trackTint="@color/switch_track" />
+            </LinearLayout>
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>

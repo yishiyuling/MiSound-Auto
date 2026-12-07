@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  页面底：极轻冷暖过渡 + 两团柔光。
+  作用不是装饰 —— 柔光玻璃需要"身后有可采样的内容"才能体现通透与环境色感知。
+  光斑透明度保持 ≤20%，避免与卡片抢层级。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="@color/glass_base_top"
+                android:endColor="@color/glass_base_bottom"
+                android:type="linear" />
+        </shape>
+    </item>
+
+    <item android:gravity="top|end" android:top="-120dp" android:right="-100dp">
+        <shape android:shape="oval">
+            <size android:width="420dp" android:height="420dp" />
+            <gradient
+                android:type="radial"
+                android:gradientRadius="210dp"
+                android:centerX="0.5"
+                android:centerY="0.5"
+                android:startColor="@color/glass_blob_1"
+                android:endColor="#00FFFFFF" />
+        </shape>
+    </item>
+
+    <item android:gravity="bottom|start" android:bottom="-140dp" android:left="-120dp">
+        <shape android:shape="oval">
+            <size android:width="460dp" android:height="460dp" />
+            <gradient
+                android:type="radial"
+                android:gradientRadius="230dp"
+                android:centerX="0.5"
+                android:centerY="0.5"
+                android:startColor="@color/glass_blob_2"
+                android:endColor="#00FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

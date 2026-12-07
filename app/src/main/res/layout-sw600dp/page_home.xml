@@ -1,0 +1,210 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:scrollbars="none">
+    <!-- 大屏限宽容器：官方要求页面内组件不横向拉伸占满屏宽 -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="@dimen/page_gutter"
+        android:paddingEnd="@dimen/page_gutter">
+
+
+    <LinearLayout
+        android:layout_width="@dimen/content_max_width"
+        android:layout_gravity="center_horizontal"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/page_gutter"
+        android:paddingTop="@dimen/topbar_height"
+        android:paddingBottom="@dimen/content_bottom_reserve">
+
+        <!-- ============ 状态 ============ -->
+        <TextView
+            style="@style/Text.HyperFix.SectionHeader"
+            android:text="@string/section_state" />
+
+        <LinearLayout
+            style="@style/Widget.HyperFix.Card"
+            android:tag="card">
+
+            <!-- 模块状态 -->
+            <LinearLayout style="@style/Widget.HyperFix.Row">
+                <ImageView
+                    android:layout_width="@dimen/row_icon_size"
+                    android:layout_height="@dimen/row_icon_size"
+                    android:layout_marginEnd="@dimen/icon_text_gap"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_row_status"
+                    android:tint="@color/hx_text_secondary" />
+                <TextView
+                    style="@style/Text.HyperFix.RowTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/row_status" />
+                <View
+                    android:id="@+id/statusDot"
+                    android:layout_width="@dimen/status_dot_size"
+                    android:layout_height="@dimen/status_dot_size"
+                    android:layout_marginEnd="@dimen/row_gap"
+                    android:background="@drawable/bg_dot" />
+                <TextView
+                    android:id="@+id/tvStatusValue"
+                    style="@style/Text.HyperFix.RowValue"
+                    android:text="@string/status_never" />
+            </LinearLayout>
+
+            <View style="@style/Widget.HyperFix.Divider" />
+
+            <!-- 注入来源 -->
+            <LinearLayout style="@style/Widget.HyperFix.Row">
+                <ImageView
+                    android:layout_width="@dimen/row_icon_size"
+                    android:layout_height="@dimen/row_icon_size"
+                    android:layout_marginEnd="@dimen/icon_text_gap"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_row_beat"
+                    android:tint="@color/hx_text_secondary" />
+                <TextView
+                    style="@style/Text.HyperFix.RowTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/row_beat" />
+                <TextView
+                    android:id="@+id/tvBeatValue"
+                    style="@style/Text.HyperFix.RowValue"
+                    android:text="@string/beat_none" />
+            </LinearLayout>
+
+            <View style="@style/Widget.HyperFix.Divider" />
+
+            <!-- 目标应用 -->
+            <LinearLayout style="@style/Widget.HyperFix.Row">
+                <ImageView
+                    android:layout_width="@dimen/row_icon_size"
+                    android:layout_height="@dimen/row_icon_size"
+                    android:layout_marginEnd="@dimen/icon_text_gap"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_row_target"
+                    android:tint="@color/hx_text_secondary" />
+                <TextView
+                    style="@style/Text.HyperFix.RowTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/row_target" />
+                <TextView
+                    android:id="@+id/tvTargetValue"
+                    style="@style/Text.HyperFix.RowValue"
+                    android:text="@string/beat_none" />
+            </LinearLayout>
+
+            <View style="@style/Widget.HyperFix.Divider" />
+
+            <!-- 已装规则 -->
+            <LinearLayout style="@style/Widget.HyperFix.Row">
+                <ImageView
+                    android:layout_width="@dimen/row_icon_size"
+                    android:layout_height="@dimen/row_icon_size"
+                    android:layout_marginEnd="@dimen/icon_text_gap"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_row_rules"
+                    android:tint="@color/hx_text_secondary" />
+                <TextView
+                    style="@style/Text.HyperFix.RowTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/row_rules" />
+                <TextView
+                    android:id="@+id/tvRulesValue"
+                    style="@style/Text.HyperFix.RowValue"
+                    android:text="@string/beat_none" />
+            </LinearLayout>
+
+            <View style="@style/Widget.HyperFix.Divider" />
+
+            <!-- 最近切换 -->
+            <LinearLayout style="@style/Widget.HyperFix.Row">
+                <ImageView
+                    android:layout_width="@dimen/row_icon_size"
+                    android:layout_height="@dimen/row_icon_size"
+                    android:layout_marginEnd="@dimen/icon_text_gap"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_row_history"
+                    android:tint="@color/hx_text_secondary" />
+                <TextView
+                    style="@style/Text.HyperFix.RowTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/row_last_write" />
+                <TextView
+                    android:id="@+id/tvLastWrite"
+                    style="@style/Text.HyperFix.RowValue"
+                    android:text="@string/last_write_none" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ============ 切换 ============ -->
+        <TextView
+            style="@style/Text.HyperFix.SectionHeader"
+            android:text="@string/section_test" />
+
+        <LinearLayout
+            style="@style/Widget.HyperFix.Card"
+            android:tag="card">
+
+            <!-- 音效档位：相连轨道 + 滑动指示器式几何 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:background="@drawable/bg_segment_track"
+                android:padding="@dimen/segment_track_padding">
+
+                <TextView
+                    android:id="@+id/btnMisound"
+                    style="@style/Text.HyperFix.Segment"
+                    android:text="@string/btn_misound" />
+
+                <TextView
+                    android:id="@+id/btnDolby"
+                    style="@style/Text.HyperFix.Segment"
+                    android:layout_marginStart="@dimen/segment_gap"
+                    android:text="@string/btn_dolby" />
+
+                <TextView
+                    android:id="@+id/btnNone"
+                    style="@style/Text.HyperFix.Segment"
+                    android:layout_marginStart="@dimen/segment_gap"
+                    android:text="@string/btn_none" />
+            </LinearLayout>
+
+            <!-- 沉浸声：两个次按钮 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/btn_group_gap"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnSpatialOn"
+                    style="@style/Text.HyperFix.ButtonGhost"
+                    android:text="@string/btn_spatial_on" />
+
+                <TextView
+                    android:id="@+id/btnSpatialOff"
+                    style="@style/Text.HyperFix.ButtonGhost"
+                    android:layout_marginStart="@dimen/segment_gap"
+                    android:text="@string/btn_spatial_off" />
+            </LinearLayout>
+        </LinearLayout>
+
+    </LinearLayout>
+
+    </FrameLayout>
+</ScrollView>

@@ -1,0 +1,24 @@
+# MiSoundX 跨进程数据契约清单
+# 格式：标识=字面值
+# tests/verify_repo.py 会逐项在源码中查找该字面值；改名等于配置失效。
+
+# SharedPreferences
+pref_file=hyperfix_prefs
+pref_enabled=enabled
+pref_diagnostic=diagnostic_logging
+pref_restore=restore_on_disconnect
+pref_ipc_token=ipc_token
+
+# IPC
+provider_authority=com.hyperfix.misoundx.logs
+cmd_slot=cmd_effect
+
+# 音效档位（Preference 取值）
+effect_key=effect_selection
+effect_misound=misound
+effect_dolby=dolby
+effect_none=none
+spatial_key=spatial_audio_switch
+
+# 目标应用
+target_package=com.miui.misound

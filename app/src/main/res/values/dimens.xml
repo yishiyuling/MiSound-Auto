@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  设计 token · 间距与尺寸（手机基准）
+  本轮视觉适配对齐 HyperExtreme / HyperOS 规范：
+    页面左右 12dp、卡片间距 12dp、卡片圆角 16dp（squircle）、
+    行内边距 16×14dp、图标→文字 14dp、行高 ≥56dp、
+    悬浮导航左右 24dp、内容底部留白 106dp、底部渐隐带 75dp。
+  只改视觉数值，不改维度名 / View ID / 布局结构。
+-->
+<resources>
+
+    <!-- ================= 页面 ================= -->
+    <dimen name="page_gutter">12dp</dimen>
+    <dimen name="card_gap">12dp</dimen>
+    <dimen name="section_top_gap">16dp</dimen>
+    <dimen name="section_bottom_gap">8dp</dimen>
+
+    <!-- ================= 卡片 ================= -->
+    <!-- 16dp squircle：运行时由 SquircleDrawable 生成连续曲率 -->
+    <dimen name="card_radius">16dp</dimen>
+    <dimen name="card_padding">16dp</dimen>
+    <dimen name="card_inner_radius">12dp</dimen>
+    <dimen name="card_inner_padding">12dp</dimen>
+
+    <!-- ================= 列表行 ================= -->
+    <dimen name="row_padding_h">16dp</dimen>
+    <dimen name="row_padding_v">14dp</dimen>
+    <dimen name="row_min_height">56dp</dimen>
+    <dimen name="icon_text_gap">14dp</dimen>
+    <dimen name="row_icon_size">24dp</dimen>
+    <dimen name="row_icon_radius">6dp</dimen>
+
+    <!-- ================= 顶栏 / 导航 ================= -->
+    <dimen name="topbar_height">52dp</dimen>
+    <dimen name="nav_side_margin">24dp</dimen>
+    <dimen name="nav_bottom_margin">20dp</dimen>
+    <dimen name="nav_height">64dp</dimen>
+    <dimen name="nav_radius">28dp</dimen>
+    <dimen name="nav_item_radius">20dp</dimen>
+    <dimen name="nav_item_height">52dp</dimen>
+    <dimen name="nav_icon_size">22dp</dimen>
+    <dimen name="nav_icon_text_gap">3dp</dimen>
+    <dimen name="nav_text_size">12sp</dimen>
+    <dimen name="nav_inner_padding">6dp</dimen>
+    <!-- 底部渐隐模糊带高度（与 miuix GlassFadeBand 一致） -->
+    <dimen name="bottom_fade_height">75dp</dimen>
+    <!-- 分段控件轨道内边距与段间距 -->
+    <dimen name="segment_track_padding">2dp</dimen>
+    <dimen name="segment_gap">2dp</dimen>
+    <dimen name="content_bottom_reserve">106dp</dimen>
+
+    <!-- ================= 按钮 ================= -->
+    <dimen name="btn_radius">14dp</dimen>
+    <dimen name="btn_height">48dp</dimen>
+    <dimen name="btn_padding_h">16dp</dimen>
+    <dimen name="btn_group_gap">12dp</dimen>
+
+    <!-- ================= 状态点 / 小组件 ================= -->
+    <dimen name="status_dot_size">8dp</dimen>
+    <dimen name="status_pill_radius">999dp</dimen>
+    <dimen name="status_pill_padding_h">10dp</dimen>
+    <dimen name="status_pill_padding_v">4dp</dimen>
+    <dimen name="divider_height">1dp</dimen>
+    <dimen name="row_gap">8dp</dimen>
+    <dimen name="micro_gap">2dp</dimen>
+
+    <!-- ================= 页面内容最大宽度 ================= -->
+    <dimen name="content_max_width">0dp</dimen>
+
+</resources>
