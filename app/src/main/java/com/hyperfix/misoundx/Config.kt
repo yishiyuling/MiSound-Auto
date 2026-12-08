@@ -8,7 +8,7 @@ package com.hyperfix.misoundx
  */
 object Config {
 
-    const val VERSION = "0.20.0"
+    const val VERSION = "0.21.0"
 
     /** 项目仓库地址（关于页「项目仓库」按钮跳转） */
     const val REPO_URL = "https://github.com/yishiyuling/MiSound-Auto"

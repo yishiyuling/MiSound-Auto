@@ -7,7 +7,7 @@
 基于 **LSPosed** 的小米「音质音效」接管模块
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.20.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.21.0-green.svg)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Android%208%2B-lightgrey.svg)](#快速开始)
 [![LSPosed](https://img.shields.io/badge/LSPosed-module-orange.svg)](#快速开始)
 
@@ -17,7 +17,7 @@
 
 接管目标应用 `com.miui.misound` 的音效档位读写，提供状态监测、档位切换、蓝牙联动与运行日志抓取，界面按澎湃 OS 4（HyperOS 4）设计规范构建。
 
-> 当前版本：**v0.20.0**（versionCode 31）
+> 当前版本：**v0.21.0**（versionCode 32）
 > 目标应用：`com.miui.misound`（仅注入该进程，**不碰 system_server**）
 > 许可：[Apache-2.0](LICENSE)
 
@@ -30,7 +30,7 @@
 | 状态监测 | 显示模块是否注入成功、注入来源、心跳时间、目标应用版本 |
 | 档位切换 | 小米音效 / 杜比全景声 / 原声三档切换，按钮高亮与真实档位同步 |
 | 沉浸声联动 | 切到杜比时自动开沉浸声；切走时只还原模块自己打开的那次 |
-| 蓝牙联动 | 断开蓝牙后按配置恢复音效 |
+| 按设备锁定 | 为扬声器与每台蓝牙/有线设备固定档位，连上即生效；未锁定的设备沿用蓝牙切原声 / 其它恢复上次档位 |
 | 抓取日志 | 关于页一键把运行日志复制到剪贴板，便于反馈问题 |
 | 高刷新率 | 仅为本窗口申请 120Hz，系统可覆盖 |
 | 响应式界面 | 手机底部悬浮胶囊导航；`sw600dp` 大屏切换为左侧 Navigation rail |
@@ -53,7 +53,7 @@
 
 ```bash
 bash tools/build_apk.sh
-# 产物：out/MiSound-Auto-0.20.0.apk
+# 产物：out/MiSound-Auto-0.21.0.apk
 ```
 
 手工链依赖工作区同级的 `.toolchain/`（android.jar、aapt2、d8、zipalign、apksigner、kotlinc）与 JDK 17、debug keystore；不依赖 Android Studio 或 Gradle 下载。

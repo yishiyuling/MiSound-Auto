@@ -385,6 +385,8 @@ class MainActivity : Activity(), UiHost, HomePage.Host, SettingsPage.Host, About
         pageHome.visibility = if (tab == TAB_HOME) View.VISIBLE else View.GONE
         pageSettings.visibility = if (tab == TAB_SETTINGS) View.VISIBLE else View.GONE
         pageAbout.visibility = if (tab == TAB_ABOUT) View.VISIBLE else View.GONE
+        // 设备列表由 Hook 侧实时上报，切回设置页时刷新以反映新设备与当前锁定值
+        if (tab == TAB_SETTINGS && ::settings.isInitialized) settings.renderDeviceLocks()
 
         val items = listOf(
             tabHome to R.string.nav_home,

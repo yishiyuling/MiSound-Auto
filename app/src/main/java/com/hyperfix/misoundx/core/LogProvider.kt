@@ -97,6 +97,27 @@ class LogProvider : ContentProvider() {
                 out.putBoolean("ok", true)
             }
 
+            // Hook 侧上报当前输出设备（标识+名称）。与 Hook 不同 uid，
+            // 由模块进程把设备累积进 known_devices，设置页据此列出可锁定设备。
+            "setDevice" -> {
+                val id = extras?.getString("id").orEmpty()
+                val label = extras?.getString("label").orEmpty()
+                if (id.isNotBlank()) {
+                    val sp = Prefs.sp(ctx)
+                    val entries = sp.getString(PrefKeys.KNOWN_DEVICES, "").orEmpty()
+                        .split(',').filter { it.isNotBlank() }.toMutableSet()
+                    if (entries.none { it.substringBefore('|') == id }) {
+                        entries.add("$id|$label")
+                        sp.edit().putString(PrefKeys.KNOWN_DEVICES, entries.joinToString(",")).apply()
+                    }
+                    sp.edit().putString(PrefKeys.CURRENT_DEVICE, id).apply()
+                    out.putBoolean("ok", true)
+                } else {
+                    out.putBoolean("ok", false)
+                    out.putString("err", "empty-id")
+                }
+            }
+
             // 关键：Hook 侧的 XSharedPreferences 有缓存，UI 刚拨的开关常常读不到。
             // 由模块进程自己返回实时值，彻底绕开缓存问题。
             "getPref" -> {

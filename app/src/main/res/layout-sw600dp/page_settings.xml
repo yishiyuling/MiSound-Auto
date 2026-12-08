@@ -139,6 +139,31 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- ============ 设备档位锁定 ============ -->
+        <TextView
+            style="@style/Text.HyperFix.SectionHeader"
+            android:layout_marginTop="@dimen/card_gap"
+            android:text="@string/section_device_lock" />
+
+        <LinearLayout
+            style="@style/Widget.HyperFix.Card"
+            android:tag="card"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/Text.HyperFix.RowSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/device_lock_hint" />
+
+            <LinearLayout
+                android:id="@+id/deviceLockList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="@dimen/row_gap" />
+        </LinearLayout>
+
     </LinearLayout>
 
     </FrameLayout>

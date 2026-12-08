@@ -11,8 +11,8 @@ android {
         applicationId = "com.hyperfix.misoundx"
         minSdk = 26
         targetSdk = 34
-        versionCode = 31
-        versionName = "0.20.0"
+        versionCode = 32
+        versionName = "0.21.0"
     }
 
     buildTypes {

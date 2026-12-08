@@ -9,4 +9,12 @@ object PrefKeys {
     const val RESTORE_ON_DISCONNECT = "restore_on_disconnect" // 断开蓝牙后恢复音效
     const val DIAGNOSTIC = "diagnostic_logging"          // 详细日志
     const val IPC_TOKEN = "ipc_token"                    // 跨进程日志通道校验串
+
+    // ---------- 按设备锁定档位 ----------
+    /** 已发现设备列表，格式 "id|名称,id|名称"（Hook 上报后累积，设置页读取渲染） */
+    const val KNOWN_DEVICES = "known_devices"
+    /** 当前输出设备标识（Hook 上报，供设置页高亮） */
+    const val CURRENT_DEVICE = "current_device_id"
+    /** 单设备锁定档位的键前缀：device_lock_<设备标识> */
+    const val DEVICE_LOCK_PREFIX = "device_lock_"
 }

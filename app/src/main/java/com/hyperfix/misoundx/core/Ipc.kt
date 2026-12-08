@@ -74,6 +74,19 @@ object Ipc {
         }
     }
 
+    /** Hook 侧上报当前输出设备，由模块进程累积到 known_devices（设置页列出可锁定设备） */
+    fun reportDevice(context: Context?, id: String, label: String) {
+        val ctx = context ?: return
+        runCatching {
+            val extras = Bundle().apply {
+                putString("token", RemotePrefs.token())
+                putString("id", id)
+                putString("label", label)
+            }
+            ctx.contentResolver.call(URI, "setDevice", null, extras)
+        }
+    }
+
     /**
      * 上报"当前实际档位"。
      *

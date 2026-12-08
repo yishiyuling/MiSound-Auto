@@ -154,6 +154,8 @@ class EffectSwitchEngine : EffectRule {
         runCatching { registerReceiver(context) }
             .onFailure { HookLog.w(id, "注册设备广播失败：${it.javaClass.simpleName}") }
         main.postDelayed(cmdPoll, CMD_POLL_MS)
+        // 注入时设备可能早已连接且不会再发广播；主动评估一次，让锁定档位立即生效
+        main.postDelayed({ runCatching { evaluate(context, "attach") } }, 800L)
         HookLog.i(id, "切换引擎就绪（记忆=${lastUserEffect(context) ?: "空"}）")
     }
 
@@ -196,24 +198,67 @@ class EffectSwitchEngine : EffectRule {
     /** 按当前输出设备决定要不要切、切到哪 */
     private fun evaluate(context: Context, reason: String) {
         if (!RemotePrefs.bool(context, PrefKeys.ENABLED, true)) return
+        val devId = AudioProbe.deviceId(context)
+        val cls = AudioProbe.classify(context)
+        // 上报当前设备给模块 UI（设置页据此列出并高亮），失败不影响切换
+        reportDevice(context, devId)
+
+        // 硬锁优先：该设备有显式锁定档位时，无条件按锁定值切换。
+        // 这是用户显式配置，优先级高于旧的「蓝牙自动切原声」开关，
+        // 因此放在 rule_auto 判断之前 —— 关掉旧开关不影响已配置的锁定。
+        // 用设备标识（而非粗分类）做去重，才能区分不同蓝牙设备。
+        val locked = lockedEffect(context, devId)
+        if (locked != null) {
+            // 设备标识未变化 → 不触碰（用户本次手动切档保持有效）；
+            // 只有真正换设备（断开/连入）才按锁定值硬拉回。
+            if (devId == lastClass) {
+                HookLog.d(id, "设备=$devId 未变化，锁定档位 $locked 不重复应用（$reason）")
+                return
+            }
+            lastClass = devId
+            HookLog.i(id, "设备=$devId（${AudioProbe.deviceLabel(context, devId)}）→ 硬锁 $locked（$reason）")
+            apply(context, locked, "lock:$reason")
+            return
+        }
+
+        // 未锁定：回退到原有规则（受 rule_auto 开关控制）
         if (!RemotePrefs.bool(context, "rule_auto", true)) {
             HookLog.d(id, "自动切换已关闭（$reason）")
             return
         }
-        val cls = AudioProbe.classify(context)
-        if (cls == lastClass) return
-        lastClass = cls
+        if (devId == lastClass) return
+        lastClass = devId
         val target = if (cls == "蓝牙") VALUE_NONE else lastUserEffect(context)
         if (target.isNullOrEmpty()) {
-            HookLog.i(id, "设备=$cls，但没有可恢复的档位（先在设置页选一次）")
+            HookLog.i(id, "设备=$devId，未设锁定档位且无可恢复档位（先在设置页选一次）")
             return
         }
         if (target == lastAppliedValue) {
-            HookLog.d(id, "设备=$cls，当前已是 $target，无需重复切换")
+            HookLog.d(id, "设备=$devId，当前已是 $target，无需重复切换")
             return
         }
-        HookLog.i(id, "设备=$cls → 切换到 $target（$reason）")
+        HookLog.i(id, "设备=$devId → 切换到 $target（$reason，未锁定）")
         apply(context, target, reason)
+    }
+
+    /**
+     * 读取设备锁定档位。配置写在模块 SP（UI 可直接读写），
+     * 这里用 RemotePrefs 走 provider 实时读，UI 改完下一个事件立即生效。
+     */
+    private fun lockedEffect(context: Context, devId: String): String? {
+        if (devId == "none") return null
+        val v = RemotePrefs.string(context, PrefKeys.DEVICE_LOCK_PREFIX + devId, "")
+        return v.takeIf { it in Config.EFFECT_VALUES }
+    }
+
+    /**
+     * 把当前设备标识上报给模块进程（Hook 与目标应用 uid 不同，
+     * 各自 getSharedPreferences 落到不同私有目录，必须走 provider 由 UI 侧落盘）。
+     * 失败不影响切换——设备列表只是设置页的展示便利。
+     */
+    private fun reportDevice(context: Context, devId: String) {
+        if (devId == "none") return
+        runCatching { com.hyperfix.misoundx.core.Ipc.reportDevice(context, devId, AudioProbe.deviceLabel(context, devId)) }
     }
 
     // ---------- 执行切换 ----------

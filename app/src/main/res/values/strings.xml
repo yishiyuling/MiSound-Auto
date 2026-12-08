@@ -39,11 +39,18 @@
     <string name="switch_master">启用模块</string>
     <string name="switch_master_sub">关闭后所有规则停止工作</string>
     <string name="switch_auto">蓝牙自动切原声</string>
-    <string name="switch_auto_sub">断开后恢复你上次手动选的档位</string>
+    <string name="switch_auto_sub">仅对未锁定的设备生效：蓝牙切原声，其它恢复上次档位</string>
     <string name="switch_spatial">杜比时自动开沉浸声</string>
     <string name="switch_spatial_sub">切到杜比全景声后同步打开沉浸声</string>
     <string name="switch_spatial_restore">切走时还原沉浸声</string>
     <string name="switch_spatial_restore_sub">只还原模块自己打开的那次</string>
+
+    <!-- 按设备锁定档位 -->
+    <string name="section_device_lock">设备档位锁定</string>
+    <string name="device_lock_hint">为扬声器或每台蓝牙设备固定档位；连上即生效，手动切换只在本次有效</string>
+    <string name="device_lock_speaker">扬声器 / 外放</string>
+    <string name="device_lock_empty">还没有记录到设备，连接一次蓝牙耳机后会出现在这里</string>
+    <string name="device_lock_current">当前</string>
 
     <string name="version_fmt">v%1$s · 目标 %2$s</string>
     <string name="nav_about">关于</string>

@@ -48,6 +48,48 @@ object AudioProbe {
     fun isBluetoothAudioConnected(context: Context): Boolean =
         types(context).any { it in BLUETOOTH_TYPES }
 
+    /**
+     * 当前输出设备的稳定标识，用于「按设备锁定档位」。
+     *
+     * 规则：
+     *  - 蓝牙设备：优先 MAC 地址（`getAddress`，Android 12+ 需 BLUETOOTH_CONNECT 权限，
+     *    目标应用是系统应用通常有；拿不到则回退产品名），前缀 `bt:`；
+     *  - 有线设备：产品名或类型值，前缀 `wire:`；
+     *  - 外放/听筒：固定 `speaker`；
+     *  - 读不到任何输出：`none`。
+     *
+     * 只用第一个匹配的设备做标识（A2DP 优先于 SCO），避免多设备歧义。
+     */
+    fun deviceId(context: Context): String = runCatching {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return "none"
+        val devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+        val bt = devices.filter { it.type in BLUETOOTH_TYPES }
+            .sortedByDescending { it.type == TYPE_BLUETOOTH_A2DP }
+            .firstOrNull()
+        if (bt != null) {
+            val addr = runCatching { bt.address }.getOrNull()?.takeIf { it.isNotBlank() && it != "00:00:00:00:00:00" }
+            val name = runCatching { bt.productName.toString() }.getOrNull()?.takeIf { it.isNotBlank() }
+            return "bt:" + (addr ?: name ?: bt.type.toString())
+        }
+        val wire = devices.firstOrNull { it.type in WIRED_TYPES }
+        if (wire != null) {
+            val name = runCatching { wire.productName.toString() }.getOrNull()?.takeIf { it.isNotBlank() }
+            return "wire:" + (name ?: wire.type.toString())
+        }
+        if (devices.any { it.type == TYPE_SPEAKER || it.type == TYPE_EARPIECE }) return "speaker"
+        "none"
+    }.getOrElse { "none" }
+
+    /** 设备标识对应的可读名称（设置页列表用） */
+    fun deviceLabel(context: Context, id: String): String = when {
+        id == "speaker" -> "扬声器"
+        id == "none" -> "无输出设备"
+        id.startsWith("bt:") -> id.removePrefix("bt:").let { "蓝牙 · $it" }
+        id.startsWith("wire:") -> id.removePrefix("wire:").let { "有线 · $it" }
+        else -> id
+    }
+
     /** P2 用：把"当前是什么设备"收敛成三态，避免多设备列表带来的歧义 */
     fun classify(context: Context): String {
         val t = types(context)
