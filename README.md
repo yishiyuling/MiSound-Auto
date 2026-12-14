@@ -7,7 +7,7 @@
 基于 **LSPosed** 的小米「音质音效」接管模块
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.21.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.30.0-green.svg)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Android%208%2B-lightgrey.svg)](#快速开始)
 [![LSPosed](https://img.shields.io/badge/LSPosed-module-orange.svg)](#快速开始)
 
@@ -15,7 +15,7 @@
 
 ---
 
-接管目标应用 `com.miui.misound` 的音效档位读写，提供状态监测、档位切换、蓝牙联动与运行日志抓取，界面按澎湃 OS 4（HyperOS 4）设计规范构建。
+接管目标应用 `com.miui.misound` 的音效档位读写，提供状态监测、档位切换、蓝牙联动、按设备锁定档位与运行日志抓取。界面基于 **Jetpack Compose + Material3**，配色与圆角对齐澎湃 OS 4（HyperOS 4）设计规范。
 
 > 当前版本：**v0.30.0**（versionCode 34）｜UI：Jetpack Compose + Material3
 > 目标应用：`com.miui.misound`（仅注入该进程，**不碰 system_server**）
@@ -33,7 +33,7 @@
 | 按设备锁定 | 为扬声器与每台蓝牙/有线设备固定档位，连上即生效；未锁定的设备沿用蓝牙切原声 / 其它恢复上次档位 |
 | 抓取日志 | 关于页一键把运行日志复制到剪贴板，便于反馈问题 |
 | 高刷新率 | 仅为本窗口申请 120Hz，系统可覆盖 |
-| 响应式界面 | 手机底部悬浮胶囊导航；`sw600dp` 大屏切换为左侧 Navigation rail |
+| 响应式界面 | 手机底部 `NavigationBar`；≥600dp 大屏切换为左侧 `NavigationRail`（Compose 实现） |
 
 **明确不做**：不注入系统框架、不枚举全部安装包、不收集数据、不联网。
 
