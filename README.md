@@ -98,7 +98,7 @@ adb shell sh /data/local/tmp/verify_injection.sh
 ```
 .
 ├── app/
-│   ├── build.gradle.kts              # Gradle 参考配置（版本与手工脚本同步）
+│   ├── build.gradle.kts              # Compose / Material3 / Xposed 编译依赖
 │   ├── proguard-rules.pro
 │   └── src/main/
 │       ├── AndroidManifest.xml       # 模块声明 / Provider / queries
@@ -108,9 +108,9 @@ adb shell sh /data/local/tmp/verify_injection.sh
 │       │   ├── ModuleEntry.kt        # LSPosed 入口
 │       │   ├── core/                 # 偏好、日志仓库、IPC、Hook 日志
 │       │   ├── hook/                 # 引擎、探针、规则、配置读取
-│       │   └── ui/                   # Activity、玻璃/光效/圆角组件
-│       │       └── pages/            # 三个页面 Binder（主页 / 设置 / 关于）
-│       └── res/                      # 布局 / drawable / values（含 sw600dp）
+│       │   └── ui/                   # MainActivity、Splash、UiState、UiMetrics
+│       │       └── compose/          # AppRoot / AppState / 三个 Screen
+│       └── res/                      # values / drawable / mipmap（旧布局已移除）
 ├── docs/                             # 迭代与改造说明
 ├── tests/                            # 静态验证脚本（无需设备）
 ├── tools/                            # 构建与真机排查脚本
@@ -122,13 +122,25 @@ adb shell sh /data/local/tmp/verify_injection.sh
 └── LICENSE
 ```
 
-架构说明：v0.17.0 参考 [HyperExtreme](https://github.com/22Frederic/HyperExtreme) 的组织方式做了针对性重构——只提炼设计思路，不复制代码（该项目为 AGPL-3.0），也不迁移技术栈。要点：
+架构说明：
 
-- `ui/pages/*Page.kt` 页面 Binder 各自持有 View，`MainActivity` 退化为装配层
-- `UiState.kt` 状态对象化，`buildStatusState()` 只计算不碰 View
-- `UiMetrics.kt` 集中动效/光效/玻璃参数
-- `Haptics.kt` 触感单一入口
+- **v0.30.0 起 UI 为 Jetpack Compose**：`ui/compose/AppRoot` 负责主题与脚手架，`AppState` 持有可观察状态与业务动作，三个 Screen 只负责渲染；`core/*` 与 `hook/*` 零改动
+- v0.17.0 曾参考 [HyperExtreme](https://github.com/22Frederic/HyperExtreme) 的组织方式做重构——只提炼设计思路，不复制代码（该项目为 AGPL-3.0）
+- `UiState.kt` 状态对象化；`UiMetrics.kt` 集中动效/刷新常量
 - `hook/ConfigFlag.kt` 统一跨进程配置读取，解决 `XSharedPreferences` 快照缓存导致的开关失效
+
+---
+
+## 风格来源与引用
+
+界面风格参考 [YuKongA/miuix](https://github.com/YuKongA/miuix)（上游 [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix)）——一个面向 Compose Multiplatform 的 **HyperOS / miuix 风格 UI 组件库**（Apache-2.0）。
+
+| 项 | 说明 |
+|---|---|
+| 仓库用途 | 提供与小米 HyperOS 设计规范一致的 Compose 组件（Scaffold、Card、Switch、NavigationBar、Glass 等），支持 Android / Desktop / iOS / Web |
+| 引用方式 | **仅作设计规范参考**：配色、圆角、字阶、组件尺寸对齐其规范；**未引入其代码或 Maven 依赖** |
+| 与当前项目的关系 | 非 fork、非依赖。当前 UI 基于 Jetpack Compose + Material3 自实现；miuix 所有发布版本均要求 `minCompileSdk=37`，当前 SDK 35 环境无法接入，详见 [docs/09](docs/09-整体迁移Compose.md) |
+| 后续演进 | SDK 升到 37 后，可将 `ui/compose/` 下的容器组件替换为 miuix，业务层不受影响 |
 
 ---
 
@@ -170,7 +182,7 @@ Provider authority     : com.hyperfix.misoundx.logs
 
 ## 已知限制
 
-- 界面改动与 v0.17.0 架构重构均已完成构建、签名与静态校验，**尚未在真机逐项点检**
+- v0.30.0 已完成构建、签名与静态校验，**尚未在真机逐项点检**（Compose 首帧、深浅色、导航与设备锁定渲染）
 - 档位真实状态来自 Hook 侧上报；目标应用未运行或注入失败时，档位高亮可能不可信
 - 「优先高刷新率」只对本窗口申请 120Hz，低亮度 / 省电 / 高温 / ROM 限制下可能不生效
 - 「切走时还原沉浸声」只还原模块自己打开的那次，不会覆盖用户手动设置
@@ -192,6 +204,7 @@ python tests/verify_repo.py
 [Apache License 2.0](LICENSE)。
 
 本项目参考了 HyperExtreme 的组织方式与设计理念，但**未复制其任何代码**；HyperExtreme 为 AGPL-3.0，两者许可独立。
+界面风格参考 [YuKongA/miuix](https://github.com/YuKongA/miuix)（Apache-2.0）的设计规范，同样未复制其代码、未引入依赖。
 
 ### 第三方组件
 
