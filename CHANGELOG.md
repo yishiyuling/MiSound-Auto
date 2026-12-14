@@ -2,6 +2,25 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.30.0（versionCode 34）
+
+**整体迁移到 Jetpack Compose + Material3**（业务链路零改动）：
+
+- 构建系统：手工脚本 → Gradle 8.14.3 + AGP 8.8.2 + Kotlin 2.5.0 + Compose 编译器插件
+- UI 层全部重写：`ui/compose/{AppRoot,AppState,HomeScreen,SettingsScreen,AboutScreen}.kt`
+- 删除旧 UI：9 个 Kotlin 类（`pages/*`、`UiHost`、`Haptics`、`SquircleDrawable`、
+  `GlassSurfaceLayout`、`GlassCapability`、`LightGlowOverlay`）与 8 个 XML 布局
+- 组件映射：顶栏→`TopAppBar`、导航→`NavigationBar`/`NavigationRail`、卡片→`Card`、
+  开关→`Switch`、档位→`Button`；移除自绘光效（用 Material3 ripple）
+- 配色保留：浅色 `#0077CC / #F7F7F7`、深色 `#0097FF / #0E0E10`，跟随系统深浅色
+- 保留不动：`core/*`、`hook/*`、`Config`、`ModuleEntry`、`LogRepo`、IPC、
+  设备锁定键、`cmd_effect` 命令槽、2 秒轮询与乐观高亮
+- 新增 `gradlew`（腾讯镜像分发地址），新增 `local.properties` 指向本机 SDK
+- 为什么不是 miuix：所有 miuix 版本都要求 `minCompileSdk=37`，当前 SDK 只到 35，
+  改用 Material3 实现同等视觉；详见 [docs/09](docs/09-整体迁移Compose.md)
+- 已知问题：APK 从 985 KB 增至约 7.8 MB（Compose 运行时 + Material3）；
+  **尚未真机验证**
+
 ## v0.22.0（versionCode 33）
 
 在 v0.21.0「按设备锁定档位」的基础上补齐稳定性，解决锁定档位偶发不生效：

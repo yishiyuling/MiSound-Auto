@@ -1,0 +1,324 @@
+package com.hyperfix.misoundx.ui.compose
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.hyperfix.misoundx.Config
+import com.hyperfix.misoundx.R
+import com.hyperfix.misoundx.core.LogEntry
+import com.hyperfix.misoundx.core.LogRepo
+import com.hyperfix.misoundx.core.PrefKeys
+import com.hyperfix.misoundx.core.Prefs
+import com.hyperfix.misoundx.ui.StatusUiState
+import com.hyperfix.misoundx.ui.UiMetrics
+
+/** 设置页「设备档位锁定」一行 */
+data class DeviceRow(
+    val id: String,
+    val label: String,
+    val current: Boolean,
+    val locked: String
+)
+
+/**
+ * Compose 层的状态持有者。
+ *
+ * 业务链路与 View 版完全一致：
+ *  - 配置走 [Prefs] / [PrefKeys] / [Config]
+ *  - 日志与档位走 [LogRepo]
+ *  - 命令仍写 `cmd_effect` 偏好槽，由目标进程 2 秒轮询执行
+ *
+ * 只把「渲染」换成了 Compose 的可观察状态，不碰任何 hook / IPC 逻辑。
+ */
+class AppState(private val activity: ComponentActivity) {
+
+    companion object {
+        const val TAB_HOME = 0
+        const val TAB_SETTINGS = 1
+        const val TAB_ABOUT = 2
+    }
+
+    var tab by mutableStateOf(TAB_HOME)
+        private set
+
+    var status by mutableStateOf<StatusUiState?>(null)
+        private set
+
+    /** 顶栏胶囊文字：运行中 / 待命 / 未检测到注入 */
+    var topStatus by mutableStateOf("")
+        private set
+
+    var target by mutableStateOf("")
+        private set
+
+    /** 当前实际档位（Hook 上报），空串表示未知 */
+    var effect by mutableStateOf("")
+        private set
+
+    /** 沉浸声实际状态，null = 尚未上报 */
+    var spatial by mutableStateOf<Boolean?>(null)
+        private set
+
+    var devices by mutableStateOf<List<DeviceRow>>(emptyList())
+        private set
+
+    /** 刚下发命令的按钮 key，用于短暂显示「已下发」 */
+    var pending by mutableStateOf<String?>(null)
+        private set
+
+    // ---------- 设置开关（可观察）----------
+
+    var switchEnabled by mutableStateOf(true)
+        private set
+
+    var switchAuto by mutableStateOf(true)
+        private set
+
+    var switchSpatial by mutableStateOf(true)
+        private set
+
+    var switchSpatialRestore by mutableStateOf(true)
+        private set
+
+    // ---------- 导航 ----------
+
+    fun selectTab(index: Int) {
+        tab = index
+        if (index == TAB_SETTINGS) devices = buildDevices()
+    }
+
+    // ---------- 刷新 ----------
+
+    /** 2 秒轮询：状态 + 目标应用 + 档位 + 沉浸声 */
+    fun refresh() {
+        status = buildStatus()
+        target = buildTarget()
+        refreshEffect()
+        loadSettings()
+        if (tab == TAB_SETTINGS) devices = buildDevices()
+    }
+
+    /** 从偏好读出四个开关的当前值 */
+    fun loadSettings() {
+        switchEnabled = Prefs.isEnabled(activity)
+        val sp = Prefs.sp(activity)
+        switchAuto = sp.getBoolean("rule_auto", true)
+        switchSpatial = sp.getBoolean(Config.PREF_SPATIAL_WITH_DOLBY, true)
+        switchSpatialRestore = sp.getBoolean(Config.PREF_SPATIAL_RESTORE, true)
+    }
+
+    fun updateSwitchEnabled(value: Boolean) {
+        switchEnabled = value
+        Prefs.setBoolean(activity, PrefKeys.ENABLED, value)
+        note("${activity.getString(R.string.switch_master)} → ${onOff(value)}")
+    }
+
+    fun updateSwitchAuto(value: Boolean) {
+        switchAuto = value
+        Prefs.setBoolean(activity, "rule_auto", value)
+        note("蓝牙自动切换 → ${onOff(value)}")
+    }
+
+    fun updateSwitchSpatial(value: Boolean) {
+        switchSpatial = value
+        Prefs.setBoolean(activity, Config.PREF_SPATIAL_WITH_DOLBY, value)
+        note("杜比联动沉浸声 → ${onOff(value)}")
+    }
+
+    fun updateSwitchSpatialRestore(value: Boolean) {
+        switchSpatialRestore = value
+        Prefs.setBoolean(activity, Config.PREF_SPATIAL_RESTORE, value)
+        note("切走还原沉浸声 → ${onOff(value)}")
+    }
+
+    private fun onOff(value: Boolean): String =
+        activity.getString(if (value) R.string.state_on else R.string.state_off)
+
+    /** Hook 上报触发的快速刷新：只更新档位与沉浸声 */
+    fun refreshEffect() {
+        effect = LogRepo.currentEffect()
+        spatial = LogRepo.spatialOn()
+        status = buildStatus()
+    }
+
+    private fun buildStatus(): StatusUiState {
+        val age = LogRepo.heartbeatAge()
+        val enabled = Prefs.isEnabled(activity)
+
+        val statusText = when {
+            age < 0 -> activity.getString(R.string.status_never)
+            age <= UiMetrics.FRESH_MS -> activity.getString(R.string.status_alive, humanAge(age))
+            else -> activity.getString(R.string.status_standby, humanAge(age))
+        }
+        topStatus = when {
+            age < 0 -> activity.getString(R.string.status_never)
+            age <= UiMetrics.FRESH_MS -> "运行中"
+            else -> "待命"
+        }
+        val dotColorRes = when {
+            !enabled -> R.color.hx_dot_warn
+            age < 0 -> R.color.hx_dot_err
+            age <= UiMetrics.FRESH_MS -> R.color.hx_dot_ok
+            else -> R.color.hx_dot_warn
+        }
+
+        val payload = LogRepo.heartbeatPayload()
+        val proc = LogRepo.heartbeatProcess()
+        val beatText = when {
+            age < 0 || payload.isEmpty() -> activity.getString(R.string.beat_none)
+            proc.isEmpty() -> payload
+            else -> "$payload · $proc"
+        }
+        val rulesText = when {
+            payload.startsWith("loaded:") -> payload.removePrefix("loaded:").ifBlank { "-" }
+            payload.isEmpty() -> activity.getString(R.string.beat_none)
+            else -> "等待首次自检"
+        }
+
+        val lastCal = LogRepo.snapshot().lastOrNull { it.tag == "Cal" }
+        val lastWriteText = lastCal?.msg ?: activity.getString(R.string.last_write_none)
+
+        return StatusUiState(
+            statusText = statusText,
+            topStatusText = topStatus,
+            dotColorRes = dotColorRes,
+            beatText = beatText,
+            rulesText = rulesText,
+            lastWriteText = lastWriteText,
+            enabled = enabled
+        )
+    }
+
+    private fun humanAge(ms: Long): String = when {
+        ms < 5_000L -> activity.getString(R.string.age_just_now)
+        ms < 60_000L -> activity.getString(R.string.age_seconds, (ms / 1_000L).toInt())
+        ms < 3_600_000L -> activity.getString(R.string.age_minutes, (ms / 60_000L).toInt())
+        else -> activity.getString(R.string.age_hours, (ms / 3_600_000L).toInt())
+    }
+
+    private fun buildTarget(): String {
+        val pkg = Config.TARGET_PACKAGES.first()
+        val info = runCatching { activity.packageManager.getPackageInfo(pkg, 0) }.getOrNull()
+        return if (info == null) {
+            activity.getString(R.string.target_missing, pkg)
+        } else {
+            activity.getString(R.string.target_ok, pkg, info.versionName ?: "-")
+        }
+    }
+
+    private fun buildDevices(): List<DeviceRow> {
+        val sp = Prefs.sp(activity)
+        val current = sp.getString(PrefKeys.CURRENT_DEVICE, "").orEmpty()
+        val rows = mutableListOf<DeviceRow>()
+        rows.add(
+            DeviceRow(
+                id = "speaker",
+                label = activity.getString(R.string.device_lock_speaker),
+                current = current == "speaker",
+                locked = lockOf("speaker")
+            )
+        )
+        sp.getString(PrefKeys.KNOWN_DEVICES, "").orEmpty()
+            .split(',')
+            .filter { it.isNotBlank() }
+            .forEach { entry ->
+                val id = entry.substringBefore('|')
+                val label = entry.substringAfter('|', id)
+                if (id != "speaker") {
+                    rows.add(DeviceRow(id, label, id == current, lockOf(id)))
+                }
+            }
+        return rows
+    }
+
+    private fun lockOf(id: String): String =
+        Prefs.sp(activity).getString(PrefKeys.DEVICE_LOCK_PREFIX + id, "").orEmpty()
+
+    // ---------- 操作 ----------
+
+    /** 命令走偏好单向通信，目标侧 2 秒轮询。与 View 版行为一致。 */
+    fun sendCommand(payload: String, label: String) {
+        Prefs.setString(activity, "cmd_effect", "$payload@${System.currentTimeMillis()}")
+        note("$label（已下发）")
+        toast(activity.getString(R.string.toast_cmd))
+        pending = payload
+        // 乐观高亮；Hook 上报的真实值随后覆盖
+        if (payload in Config.EFFECT_VALUES) effect = payload
+        when (payload) {
+            "spatial:on" -> spatial = true
+            "spatial:off" -> spatial = false
+        }
+    }
+
+    fun clearPending() {
+        pending = null
+    }
+
+    fun setLock(deviceId: String, value: String) {
+        Prefs.setString(activity, PrefKeys.DEVICE_LOCK_PREFIX + deviceId, value)
+        devices = buildDevices()
+        note("$deviceId 锁定 → ${effectLabel(value)}")
+    }
+
+    fun effectLabel(value: String): String = when (value) {
+        Config.EFFECT_MISOUND -> activity.getString(R.string.btn_misound)
+        Config.EFFECT_DOLBY -> activity.getString(R.string.btn_dolby)
+        Config.EFFECT_NONE -> activity.getString(R.string.btn_none)
+        else -> value
+    }
+
+    /** 抓取运行日志到剪贴板 */
+    fun captureLog() {
+        val entries: List<LogEntry> = LogRepo.snapshot()
+        if (entries.isEmpty()) {
+            toast(activity.getString(R.string.toast_log_empty))
+            return
+        }
+        val text = entries.joinToString("\n") { it.render() }
+        runCatching {
+            val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("misoundx-log", text))
+            toast(activity.getString(R.string.toast_log_captured, entries.size))
+        }.onFailure { toast("复制失败：${it.javaClass.simpleName}") }
+    }
+
+    fun openGitHub() {
+        val url = Config.REPO_URL
+        runCatching {
+            activity.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure {
+            runCatching {
+                val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("misoundx-repo", url))
+                toast("已复制仓库地址：$url")
+            }.onFailure { toast("无法打开：${it.javaClass.simpleName}") }
+        }
+    }
+
+    fun note(line: String) {
+        LogRepo.append(LogEntry(System.currentTimeMillis(), "I", "UI", line, "module"))
+    }
+
+    fun toast(message: String) {
+        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+    }
+
+    /** 120Hz：只影响本窗口，系统仍可按功耗策略覆盖 */
+    fun applyRefreshRate() {
+        runCatching {
+            if (!Prefs.sp(activity).getBoolean("high_refresh", true)) return
+            val attrs = activity.window.attributes
+            attrs.preferredRefreshRate = UiMetrics.PREFERRED_REFRESH_HZ
+            activity.window.attributes = attrs
+        }
+    }
+}

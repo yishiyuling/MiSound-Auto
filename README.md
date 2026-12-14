@@ -17,7 +17,7 @@
 
 接管目标应用 `com.miui.misound` 的音效档位读写，提供状态监测、档位切换、蓝牙联动与运行日志抓取，界面按澎湃 OS 4（HyperOS 4）设计规范构建。
 
-> 当前版本：**v0.22.0**（versionCode 33）
+> 当前版本：**v0.30.0**（versionCode 34）｜UI：Jetpack Compose + Material3
 > 目标应用：`com.miui.misound`（仅注入该进程，**不碰 system_server**）
 > 许可：[Apache-2.0](LICENSE)
 
@@ -49,22 +49,26 @@
 
 ### 2. 构建
 
-项目提供两条构建路径，**推荐手工脚本**（Gradle 配置仅作 IDE / 标准工程参考）：
+v0.30.0 起 UI 迁移到 Compose，构建改用 **Gradle**（wrapper 已内置，Gradle 8.14.3）：
 
 ```bash
-bash tools/build_apk.sh
-# 产物：out/MiSound-Auto-0.21.0.apk
+./gradlew :app:assembleRelease
+# 产物：app/build/outputs/apk/release/app-release.apk
+# 发布命名：out/MiSound-Auto-0.30.0.apk
 ```
 
-手工链依赖工作区同级的 `.toolchain/`（android.jar、aapt2、d8、zipalign、apksigner、kotlinc）与 JDK 17、debug keystore；不依赖 Android Studio 或 Gradle 下载。
+环境要求：
 
-Gradle 路径（需联网拉取 AGP / Kotlin 插件 / Xposed API）：
+- JDK 17
+- Android SDK：compileSdk 35、build-tools 35.0.0；在 `local.properties` 指定 `sdk.dir`
+- 首次构建需联网拉取 Kotlin 2.5.0 / AGP 8.8.2 / Compose 1.9.0 / Material3 1.4.0；
+  `settings.gradle.kts` 已把阿里云镜像放在最前，国内网络可直连
+- 签名使用 `~/.android/debug.keystore`，可在 `app/build.gradle.kts` 的 `signingConfigs` 修改
 
-```bash
-./gradlew assembleRelease   # 未提供 wrapper 时使用本地 gradle
-```
+> `tools/build_apk.sh` 是 View 时代的手工构建链，无法编译 Compose（缺编译器插件），已废弃。
 
-> `settings.gradle.kts` 中的 Xposed API 仓库地址在国内可能不通，可改为 `compileOnly(files("libs/api-82.jar"))` 离线回退。
+> 关于 miuix：所有 miuix 发布版本都要求 `minCompileSdk=37`，当前 SDK 只到 35，
+> 因此组件库使用 Material3 + 自绘 HyperOS 配色。详见 [docs/09](docs/09-整体迁移Compose.md)。
 
 ### 3. 安装与启用
 
@@ -160,6 +164,7 @@ Provider authority     : com.hyperfix.misoundx.logs
 | [架构重构](docs/05-架构重构说明.md) | v0.17.0 HyperExtreme 设计映射 |
 | [项目执行计划](docs/06-项目执行计划.md) | 阶段规划与验收标准 |
 | [设备锁定稳定性优化](docs/08-设备锁定稳定性优化.md) | v0.22.0 失败重试、锁定变更即时生效、三道闸 |
+| [整体迁移 Compose](docs/09-整体迁移Compose.md) | v0.30.0 View → Compose/Material3、构建系统迁移、踩坑记录 |
 
 ---
 

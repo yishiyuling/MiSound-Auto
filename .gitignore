@@ -13,6 +13,8 @@ out/
 local.properties
 libs/*.jar
 app/libs/*.jar
+# Xposed API 编译依赖（25KB，构建必需，随仓库分发）
+!app/libs/api-82.jar
 
 # ---- IDE ----
 .idea/
@@ -24,6 +26,8 @@ app/libs/*.jar
 
 # ---- 日志与临时文件 ----
 *.log
+gradle-build.log
+kotlin-probe.log
 *.tmp
 *.bak
 *.swp
