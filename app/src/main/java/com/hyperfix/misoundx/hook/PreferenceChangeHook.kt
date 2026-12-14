@@ -89,6 +89,29 @@ class PreferenceChangeHook : EffectRule {
                 }
             })
             hooked++
+
+            // ④ 偏好从界面移除时立即清理引擎里的引用。
+            //    Fragment 销毁后仍调用旧 listener 会抛
+            //    IllegalStateException: Fragment ... not attached to a context。
+            //    提前清理能少一次注定失败的尝试，也让「捕获到新入口」能立即补执行排队目标。
+            val detached = HookDsl.chainAllMethods(
+                prefClazz,
+                "onDetachedFromHierarchy",
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        runCatching {
+                            val p = param.thisObject ?: return
+                            val key = HookDsl.callMethod(p, "getKey") as? String ?: return
+                            when (key) {
+                                Config.EFFECT_KEY -> engine?.onPreferenceDetached(p)
+                                Config.SPATIAL_KEY -> engine?.onSpatialDetached(p)
+                                else -> Unit
+                            }
+                        }.onFailure { HookLog.d(id, "detach 清理失败：${it.javaClass.simpleName}") }
+                    }
+                }
+            )
+            if (detached > 0) HookLog.d(id, "偏好 detach 监听已就绪")
         }
 
         if (hooked == 0) {

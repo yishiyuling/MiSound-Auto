@@ -190,10 +190,19 @@ check("7. Kotlin 注释无 /* 路径通配", not bad_comments,
       f"{len(bad_comments)} 处: {', '.join(bad_comments)}" if bad_comments else "0 处")
 
 # ---------------------------------------------------------------- 8. 构建产物
+# build/ 与 out/ 是构建脚本的标准输出目录，已在 .gitignore 中；
+# 这里只检查源码区是否混入产物。
+OUTPUT_DIRS = {"build", "out", ".git", ".gradle", "__pycache__"}
 artifacts = []
-for pattern in ("**/*.class", "**/*.apk", "**/*.dex", "**/res.zip", "build/**/*", "out/**/*"):
-    artifacts.extend(str(p.relative_to(ROOT)) for p in ROOT.glob(pattern) if p.is_file())
-check("8. 仓库无构建产物", not artifacts,
+for pattern in ("**/*.class", "**/*.apk", "**/*.dex", "**/res.zip", "**/*.pyc"):
+    for p in ROOT.glob(pattern):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(ROOT)
+        if rel.parts and rel.parts[0] in OUTPUT_DIRS:
+            continue
+        artifacts.append(str(rel))
+check("8. 源码区无构建产物", not artifacts,
       f"{len(artifacts)} 个: {', '.join(artifacts[:10])}" if artifacts else "0 个")
 
 # ---------------------------------------------------------------- 输出

@@ -17,7 +17,7 @@
 
 接管目标应用 `com.miui.misound` 的音效档位读写，提供状态监测、档位切换、蓝牙联动与运行日志抓取，界面按澎湃 OS 4（HyperOS 4）设计规范构建。
 
-> 当前版本：**v0.21.0**（versionCode 32）
+> 当前版本：**v0.22.0**（versionCode 33）
 > 目标应用：`com.miui.misound`（仅注入该进程，**不碰 system_server**）
 > 许可：[Apache-2.0](LICENSE)
 
@@ -159,6 +159,7 @@ Provider authority     : com.hyperfix.misoundx.logs
 | [详细日志与壁纸移除](docs/04-详细日志修复与壁纸移除.md) | 缓存根因、壁纸功能移除 |
 | [架构重构](docs/05-架构重构说明.md) | v0.17.0 HyperExtreme 设计映射 |
 | [项目执行计划](docs/06-项目执行计划.md) | 阶段规划与验收标准 |
+| [设备锁定稳定性优化](docs/08-设备锁定稳定性优化.md) | v0.22.0 失败重试、锁定变更即时生效、三道闸 |
 
 ---
 

@@ -15,20 +15,33 @@ import com.hyperfix.misoundx.core.PrefKeys
 import com.hyperfix.misoundx.core.RemotePrefs
 
 /**
- * 切换引擎（P2）—— 真正"切档位"的地方。
+ * 切换引擎（v0.22.0）—— 真正"切档位"的地方。
  *
- * 校准得到的结论（来自实测日志）：
- *   Preference `effect_selection` 的取值是字符串 `misound` / `dolby` / `none`，
- *   而 `Settings.System.effect_selection` 恒为 0、与档位无关。
- *   所以切档位**不能写设置**，必须回到目标应用自己的回调链路：
- *   `PreferenceChangeListener.onPreferenceChange(pref, "dolby")` 才是应用认可的入口。
+ * 校准结论不变：档位不落 Settings，状态活在目标应用的 Preference（UI）与服务内存，
+ * 唯一被应用认可的入口是 `PreferenceChangeListener.onPreferenceChange(pref, value)`。
  *
- * 做法：
- *  1. 用户在设置页点任意档位时，`callChangeListener` 会被调用 —— 顺手把
- *     Preference 与其 `mOnChangeListener` 抓下来（之后就能复用）；
- *  2. 需要切档位时，在主线程调用该 listener 的 `onPreferenceChange`，再 `setValue` 同步 UI；
- *  3. 监听蓝牙/有线事件，按规则自动切：蓝牙 → 原声，其它 → 恢复用户上次手动选的档位；
- *  4. 记忆存在目标应用自己的 SharedPreferences 里（跨进程写模块偏好是只读的）。
+ * 本版在 v0.21.0「按设备锁定档位」的基础上，补入四类稳定性机制：
+ *
+ *  1. 失败不再污染去重状态
+ *     v0.21.0 是 `if (devId == lastClass) return` 之后立刻 `lastClass = devId`，
+ *     apply 失败（未捕获偏好 / Fragment 已销毁）后，同一设备的后续事件会被永久拦掉，
+ *     锁定档位再也不生效，直到换设备。现在 `appliedDevice` 只在**成功**后推进。
+ *
+ *  2. 目标进队列 + 退避重试 + 等待入口
+ *     v0.21.0 在入口为空时直接 return，目标被丢弃。现在写入 desired 队列，
+ *     按 2s / 5s / 15s / 30s 重试；4 次仍失败转「等待入口」，2 秒轮询在入口恢复后补执行。
+ *
+ *  3. 锁定配置变更即时生效
+ *     v0.21.0 只看设备是否变化，用户在设置页改了锁定值、而当前设备没变时不会生效。
+ *     现在额外比较 `appliedLock`：锁定值变化即执行，且不受最小切换间隔限制
+ *     （用户显式配置优先）。
+ *
+ *  4. Fragment 失效可恢复
+ *     `IllegalStateException: Fragment ... not attached to a context` 捕获后
+ *     丢弃失效的 pref/listener，等下一次 onAttachedToHierarchy 重新捕获并自动补执行。
+ *
+ * 设备事件侧沿用「防抖 → 二次采样确认 → 同设备最小间隔」三道闸，
+ * 避免 A2DP 断开过渡期的反复横跳。
  */
 class EffectSwitchEngine : EffectRule {
 
@@ -37,13 +50,36 @@ class EffectSwitchEngine : EffectRule {
     private companion object {
         const val STATE_FILE = "misoundx_state"
         const val KEY_LAST_USER = "last_user_effect"
+        const val KEY_LAST_USER_DEVICE = "last_user_device"
         const val KEY_LAST_APPLIED = "last_applied"
-        const val CMD_POLL_MS = 2000L
-        const val VALUE_NONE = "none"
+        const val KEY_LAST_APPLIED_DEVICE = "last_applied_device"
         const val KEY_SPATIAL_FORCED = "spatial_forced"
+
+        const val CMD_POLL_MS = 2000L
+
+        /** 首轮防抖：等广播密集期过去 */
+        const val EVAL_DEBOUNCE_MS = 1200L
+
+        /** 二次采样间隔：两次设备标识一致才认为稳定 */
+        const val EVAL_CONFIRM_MS = 700L
+
+        /** 同一设备、非锁定场景下的最小切换间隔 */
+        const val MIN_SWITCH_GAP_MS = 3000L
+
+        /** 失败重试退避 */
+        val RETRY_DELAYS = longArrayOf(2_000L, 5_000L, 15_000L, 30_000L)
+
+        /** 设备上报节流：同一设备 10 秒内不重复走 IPC */
+        const val DEVICE_REPORT_MIN_GAP_MS = 10_000L
+
+        const val VALUE_NONE = "none"
+        const val DEV_NONE = "none"
+        const val CLS_BLUETOOTH = "蓝牙"
     }
 
     private val main = Handler(Looper.getMainLooper())
+
+    // ---------- 已捕获的切换入口（随 Fragment 销毁而失效）----------
 
     @Volatile
     private var pref: Any? = null
@@ -51,25 +87,66 @@ class EffectSwitchEngine : EffectRule {
     @Volatile
     private var listener: Any? = null
 
-    /** 沉浸声开关（spatial_audio_switch）的 Preference 与回调 */
     @Volatile
     private var spatialPref: Any? = null
 
     @Volatile
     private var spatialListener: Any? = null
 
-    @Volatile
-    private var lastClass: String = ""
+    // ---------- 已成功应用的状态 ----------
 
-    private var pending: Runnable? = null
+    /** 只有 apply 成功才更新；失败保持空，避免把失败当成"已生效" */
+    @Volatile
+    private var appliedDevice: String = ""
 
     @Volatile
-    private var lastAppliedValue: String? = null
+    private var appliedValue: String? = null
+
+    /** 上次成功应用的锁定值；用于检测「设备没变但锁定配置改了」 */
+    @Volatile
+    private var appliedLock: String? = null
+
+    @Volatile
+    private var lastSwitchAt = 0L
+
+    // ---------- 待执行目标 ----------
+
+    @Volatile
+    private var desiredValue: String? = null
+
+    @Volatile
+    private var desiredReason: String = ""
+
+    @Volatile
+    private var retryAttempt = 0
+
+    /**
+     * 下一次允许重试的时间戳。
+     * 重试上限用尽后设为 [Long.MAX_VALUE] 转入"等待入口"：
+     * 只要之后捕获到可用 Preference，2 秒轮询就会补执行。
+     */
+    @Volatile
+    private var nextRetryAt = Long.MAX_VALUE
+
+    private var retryTask: Runnable? = null
+
+    // ---------- 设备评估 ----------
+
+    private var evalTask: Runnable? = null
+    private var confirmTask: Runnable? = null
 
     @Volatile
     private var attached = false
 
     private var lastCmd = ""
+
+    // ---------- 设备上报节流 ----------
+
+    @Volatile
+    private var lastReportedDevice: String = ""
+
+    @Volatile
+    private var lastReportedAt = 0L
 
     private val cmdPoll = object : Runnable {
         override fun run() {
@@ -82,8 +159,10 @@ class EffectSwitchEngine : EffectRule {
         HookLog.i(id, "切换引擎已装载（等待捕获偏好回调）")
     }
 
+    // ---------- 偏好捕获 ----------
+
     /**
-     * 由 PreferenceChangeHook 在用户点档位时调用。
+     * 由 PreferenceChangeHook 在用户点档位或偏好挂到界面时调用。
      *
      * key 必须校验：v0.4.0 收过一次 `spatial_audio_switch → true`，
      * 结果把布尔型监听器当成了档位监听器，切换时直接 ClassCastException。
@@ -91,8 +170,14 @@ class EffectSwitchEngine : EffectRule {
     fun onPreferenceTouched(key: String, preference: Any?, changeListener: Any?, value: String?) {
         if (key != Config.EFFECT_KEY) return
 
+        val firstCapture = pref == null || listener == null
         if (preference != null) pref = preference
         if (changeListener != null) listener = changeListener
+
+        if (firstCapture && pref != null && listener != null) {
+            HookLog.i(id, "切换入口已就绪，补执行排队目标")
+            main.post { flushDesired("capture") }
+        }
 
         // 只认三种合法档位；`true/false` 这类值一律丢弃（防御旧版脏数据）
         if (value == null) {
@@ -103,20 +188,41 @@ class EffectSwitchEngine : EffectRule {
             HookLog.w(id, "非档位取值，忽略：$value")
             return
         }
+
         // 用户在「音质音效」里手动切了档位 —— 立即上报，UI 高亮才能跟着变
         reportEffect(value)
-        if (value != VALUE_NONE) {
-            val ctx = HookEnv.context() ?: return
-            state(ctx).edit().putString(KEY_LAST_USER, value).apply()
-            HookLog.d(id, "记住用户档位=$value")
-        }
+        rememberUserChoice(value)
     }
 
-    /** 把当前档位推给模块进程（UI 高亮依赖它） */
-    private fun reportEffect(value: String) {
-        if (value !in Config.EFFECT_VALUES) return
-        runCatching {
-            com.hyperfix.misoundx.core.Ipc.reportEffect(HookEnv.context(), value)
+    /**
+     * 记住"非蓝牙场景下用户手动选的档位"。
+     *
+     * 蓝牙连接期间目标应用会自己改档位（通常是 misound / none），那不是用户偏好；
+     * 写进记忆会让断开蓝牙后的恢复目标变成小米音效。
+     * 有设备锁定时以锁定值为准，这里只是未锁定设备的兜底。
+     */
+    private fun rememberUserChoice(value: String) {
+        if (value == VALUE_NONE) return
+        val ctx = HookEnv.context() ?: return
+        val cls = AudioProbe.classify(ctx)
+        if (cls == CLS_BLUETOOTH) {
+            HookLog.d(id, "蓝牙期间的档位=$value 不计入非蓝牙记忆")
+            return
+        }
+        state(ctx).edit()
+            .putString(KEY_LAST_USER, value)
+            .putString(KEY_LAST_USER_DEVICE, cls)
+            .apply()
+        HookLog.d(id, "记住用户档位=$value（设备=$cls）")
+    }
+
+    /** 档位偏好从界面移除 —— 由 PreferenceChangeHook 的 onDetachedFromHierarchy 调用 */
+    fun onPreferenceDetached(preference: Any?) {
+        if (preference == null) return
+        if (pref === preference) {
+            pref = null
+            listener = null
+            HookLog.d(id, "档位偏好已从界面移除，清理引用")
         }
     }
 
@@ -128,6 +234,16 @@ class EffectSwitchEngine : EffectRule {
         // 捕获到的当前值立即上报，主页按钮高亮与真实状态对齐
         (preference?.let { HookDsl.callMethod(it, "isChecked") } as? Boolean)?.let {
             reportIpcSpatial(HookEnv.context(), it)
+        }
+    }
+
+    /** 沉浸声偏好从界面移除 */
+    fun onSpatialDetached(preference: Any?) {
+        if (preference == null) return
+        if (spatialPref === preference) {
+            spatialPref = null
+            spatialListener = null
+            HookLog.d(id, "沉浸声偏好已从界面移除，清理引用")
         }
     }
 
@@ -148,15 +264,17 @@ class EffectSwitchEngine : EffectRule {
         runCatching { com.hyperfix.misoundx.core.Ipc.reportSpatial(context, on) }
     }
 
+    // ---------- 生命周期 ----------
+
     fun attach(context: Context) {
         if (attached) return
         attached = true
         runCatching { registerReceiver(context) }
             .onFailure { HookLog.w(id, "注册设备广播失败：${it.javaClass.simpleName}") }
         main.postDelayed(cmdPoll, CMD_POLL_MS)
-        // 注入时设备可能早已连接且不会再发广播；主动评估一次，让锁定档位立即生效
-        main.postDelayed({ runCatching { evaluate(context, "attach") } }, 800L)
         HookLog.i(id, "切换引擎就绪（记忆=${lastUserEffect(context) ?: "空"}）")
+        // 注入时设备可能早已连接且不会再发广播：主动走一次带确认的评估
+        scheduleEvaluate(context, "attach")
     }
 
     // ---------- 设备事件 ----------
@@ -184,40 +302,60 @@ class EffectSwitchEngine : EffectRule {
         }
     }
 
-    /**
-     * 防抖：广播密集到达时（A2DP 断开常伴随 ACTIVE_DEVICE_CHANGED），
-     * 只保留最后一次，并延后 1.5s 等设备列表稳定再判定。
-     */
+    /** 第一道闸：防抖。广播密集到达时只保留最后一次。 */
     private fun scheduleEvaluate(context: Context, reason: String) {
-        pending?.let { main.removeCallbacks(it) }
-        val task = Runnable { runCatching { evaluate(context, reason) } }
-        pending = task
-        main.postDelayed(task, 1500)
+        evalTask?.let { main.removeCallbacks(it) }
+        confirmTask?.let { main.removeCallbacks(it) }
+        val task = Runnable { confirmEvaluate(context, reason) }
+        evalTask = task
+        main.postDelayed(task, EVAL_DEBOUNCE_MS)
+    }
+
+    /**
+     * 第二道闸：二次采样确认。
+     * A2DP 断开瞬间设备列表会短暂抖动，单次采样容易把"蓝牙"和"扬声器"来回判。
+     */
+    private fun confirmEvaluate(context: Context, reason: String) {
+        val first = AudioProbe.deviceId(context)
+        val task = Runnable {
+            val second = AudioProbe.deviceId(context)
+            if (first != second) {
+                HookLog.d(id, "设备标识仍在变化（$first → $second），再等一轮（$reason）")
+                scheduleEvaluate(context, "$reason|unstable")
+                return@Runnable
+            }
+            evaluate(context, reason, second, AudioProbe.classify(context))
+        }
+        confirmTask = task
+        main.postDelayed(task, EVAL_CONFIRM_MS)
     }
 
     /** 按当前输出设备决定要不要切、切到哪 */
-    private fun evaluate(context: Context, reason: String) {
-        if (!RemotePrefs.bool(context, PrefKeys.ENABLED, true)) return
-        val devId = AudioProbe.deviceId(context)
-        val cls = AudioProbe.classify(context)
+    private fun evaluate(context: Context, reason: String, devId: String, cls: String) {
+        if (!RemotePrefs.bool(context, PrefKeys.ENABLED, true)) {
+            HookLog.d(id, "模块总开关已关闭（$reason）")
+            return
+        }
         // 上报当前设备给模块 UI（设置页据此列出并高亮），失败不影响切换
         reportDevice(context, devId)
 
-        // 硬锁优先：该设备有显式锁定档位时，无条件按锁定值切换。
-        // 这是用户显式配置，优先级高于旧的「蓝牙自动切原声」开关，
-        // 因此放在 rule_auto 判断之前 —— 关掉旧开关不影响已配置的锁定。
-        // 用设备标识（而非粗分类）做去重，才能区分不同蓝牙设备。
         val locked = lockedEffect(context, devId)
+        val deviceChanged = devId != appliedDevice
+        val lockChanged = locked != null && locked != appliedLock
+
+        // 硬锁优先：用户显式配置高于旧的「蓝牙自动切原声」开关，放在 rule_auto 之前
         if (locked != null) {
-            // 设备标识未变化 → 不触碰（用户本次手动切档保持有效）；
-            // 只有真正换设备（断开/连入）才按锁定值硬拉回。
-            if (devId == lastClass) {
-                HookLog.d(id, "设备=$devId 未变化，锁定档位 $locked 不重复应用（$reason）")
+            if (!deviceChanged && !lockChanged) {
+                HookLog.d(id, "设备=$devId 未变化，锁定 $locked 保持（$reason）")
+                clearDesired()
                 return
             }
-            lastClass = devId
-            HookLog.i(id, "设备=$devId（${AudioProbe.deviceLabel(context, devId)}）→ 硬锁 $locked（$reason）")
-            apply(context, locked, "lock:$reason")
+            HookLog.i(
+                id,
+                "设备=$devId（${AudioProbe.deviceLabel(context, devId)}）→ 硬锁 $locked" +
+                    "（$reason，${if (deviceChanged) "换设备" else "锁定变更"}）"
+            )
+            apply(context, locked, "lock:$reason", devId, locked)
             return
         }
 
@@ -226,19 +364,33 @@ class EffectSwitchEngine : EffectRule {
             HookLog.d(id, "自动切换已关闭（$reason）")
             return
         }
-        if (devId == lastClass) return
-        lastClass = devId
-        val target = if (cls == "蓝牙") VALUE_NONE else lastUserEffect(context)
+
+        val target = if (cls == CLS_BLUETOOTH) VALUE_NONE else lastUserEffect(context)
         if (target.isNullOrEmpty()) {
             HookLog.i(id, "设备=$devId，未设锁定档位且无可恢复档位（先在设置页选一次）")
             return
         }
-        if (target == lastAppliedValue) {
-            HookLog.d(id, "设备=$devId，当前已是 $target，无需重复切换")
+        if (!deviceChanged && target == appliedValue) {
+            HookLog.d(id, "设备=$devId，当前已是 $target，无需重复切换（$reason）")
+            clearDesired()
             return
         }
+
+        // 第三道闸：同一设备内的高频横跳（锁定配置变更不受此限制）
+        val now = System.currentTimeMillis()
+        if (!deviceChanged && now - lastSwitchAt in 0 until MIN_SWITCH_GAP_MS) {
+            val wait = MIN_SWITCH_GAP_MS - (now - lastSwitchAt)
+            HookLog.d(id, "设备=$devId 抖动保护，${wait}ms 后再试（$reason）")
+            enqueue(target, reason)
+            cancelRetry()
+            val task = Runnable { flushDesired("gap") }
+            retryTask = task
+            main.postDelayed(task, wait)
+            return
+        }
+
         HookLog.i(id, "设备=$devId → 切换到 $target（$reason，未锁定）")
-        apply(context, target, reason)
+        apply(context, target, reason, devId, null)
     }
 
     /**
@@ -246,7 +398,7 @@ class EffectSwitchEngine : EffectRule {
      * 这里用 RemotePrefs 走 provider 实时读，UI 改完下一个事件立即生效。
      */
     private fun lockedEffect(context: Context, devId: String): String? {
-        if (devId == "none") return null
+        if (devId == DEV_NONE) return null
         val v = RemotePrefs.string(context, PrefKeys.DEVICE_LOCK_PREFIX + devId, "")
         return v.takeIf { it in Config.EFFECT_VALUES }
     }
@@ -254,16 +406,30 @@ class EffectSwitchEngine : EffectRule {
     /**
      * 把当前设备标识上报给模块进程（Hook 与目标应用 uid 不同，
      * 各自 getSharedPreferences 落到不同私有目录，必须走 provider 由 UI 侧落盘）。
-     * 失败不影响切换——设备列表只是设置页的展示便利。
+     * 同一设备 10 秒内不重复上报，避免每个事件都走一次 IPC。
      */
     private fun reportDevice(context: Context, devId: String) {
-        if (devId == "none") return
-        runCatching { com.hyperfix.misoundx.core.Ipc.reportDevice(context, devId, AudioProbe.deviceLabel(context, devId)) }
+        if (devId == DEV_NONE) return
+        val now = System.currentTimeMillis()
+        if (devId == lastReportedDevice && now - lastReportedAt < DEVICE_REPORT_MIN_GAP_MS) return
+        lastReportedDevice = devId
+        lastReportedAt = now
+        runCatching {
+            com.hyperfix.misoundx.core.Ipc.reportDevice(
+                context, devId, AudioProbe.deviceLabel(context, devId)
+            )
+        }
     }
 
     // ---------- 执行切换 ----------
 
-    private fun apply(context: Context, value: String, reason: String) {
+    private fun apply(
+        context: Context,
+        value: String,
+        reason: String,
+        devId: String,
+        lockValue: String?
+    ) {
         if (value !in Config.EFFECT_VALUES) {
             HookLog.w(id, "拒绝切换：$value 不是合法档位（$reason）")
             return
@@ -271,32 +437,156 @@ class EffectSwitchEngine : EffectRule {
         val p = pref
         val l = listener
         if (p == null || l == null) {
-            HookLog.w(id, "还没捕获到偏好回调 —— 请先打开一次「音质音效」页面（$reason）")
+            HookLog.w(
+                id,
+                "切换入口未就绪（pref=${p != null}, listener=${l != null}），" +
+                    "目标 $value 已排队，捕获后自动执行（$reason）"
+            )
+            // 关键：不丢弃目标，进队列等重试
+            enqueue(value, reason)
+            scheduleRetry(reason)
             return
         }
-        main.post {
-            runCatching {
-                val accepted = XposedHelpers.callMethod(l, "onPreferenceChange", p, value) as? Boolean ?: true
-                // 同步 UI 显示（listener 只负责应用效果，不会改控件值）
-                HookDsl.callMethod(p, "setValue", value)
-                state(context).edit().putString(KEY_LAST_APPLIED, value).apply()
-                lastAppliedValue = value
-                // 档位已真正生效 —— 上报给模块进程，UI 高亮同步
-                reportEffect(value)
-                // 杜比全景声必须配合"沉浸声"才有实际效果，切过去顺手打开；
-                // 切回其它档位时，如果这个开是模块打的，就还原回去
-                if (value == Config.EFFECT_DOLBY) {
-                    setSpatial(context, true, reason)
-                } else if (RemotePrefs.bool(context, Config.PREF_SPATIAL_RESTORE, true) &&
-                    state(context).getBoolean(KEY_SPATIAL_FORCED, false)
-                ) {
-                    setSpatial(context, false, "restore:$reason")
-                }
-                HookLog.i("Cal", "$value（engine:$reason, accepted=$accepted）")
-            }.onFailure {
-                HookLog.e(id, "切换失败：${it.javaClass.simpleName}: ${it.message}")
+        main.post { execute(context, p, l, value, reason, devId, lockValue) }
+    }
+
+    private fun execute(
+        context: Context,
+        p: Any,
+        l: Any,
+        value: String,
+        reason: String,
+        devId: String,
+        lockValue: String?
+    ) {
+        try {
+            val accepted = XposedHelpers.callMethod(l, "onPreferenceChange", p, value) as? Boolean ?: true
+
+            // listener 只负责应用效果，不会改控件值；这里同步一次 UI
+            runCatching { XposedHelpers.callMethod(p, "setValue", value) }
+                .onFailure { HookLog.d(id, "同步档位控件失败：${it.javaClass.simpleName}") }
+
+            if (!accepted) {
+                HookLog.w(id, "目标应用拒绝了 $value（$reason），可能前置条件不满足")
             }
+
+            appliedDevice = devId
+            appliedValue = value
+            appliedLock = lockValue
+            lastSwitchAt = System.currentTimeMillis()
+            clearDesired()
+
+            state(context).edit()
+                .putString(KEY_LAST_APPLIED, value)
+                .putString(KEY_LAST_APPLIED_DEVICE, devId)
+                .apply()
+
+            // 档位已真正生效 —— 上报给模块进程，UI 高亮同步
+            reportEffect(value)
+            handleSpatial(context, value, reason)
+            HookLog.i("Cal", "$value（engine:$reason, accepted=$accepted）")
+        } catch (t: Throwable) {
+            onApplyFailure(context, p, value, reason, devId, t)
         }
+    }
+
+    private fun onApplyFailure(
+        context: Context,
+        p: Any,
+        value: String,
+        reason: String,
+        devId: String,
+        t: Throwable
+    ) {
+        val cause = t.cause ?: t
+        val detached = cause is IllegalStateException &&
+            cause.message?.contains("not attached", ignoreCase = true) == true
+
+        HookLog.e(id, "切换失败（$reason）：${cause.javaClass.simpleName}: ${cause.message}")
+
+        if (detached && pref === p) {
+            pref = null
+            listener = null
+            HookLog.w(id, "切换入口已失效（Fragment 已销毁），清理后等待重新捕获")
+        }
+
+        // 失败不算"已应用"：清掉状态，保留目标进队列
+        appliedDevice = ""
+        appliedValue = null
+        appliedLock = null
+        enqueue(value, reason)
+        scheduleRetry(reason)
+    }
+
+    private fun handleSpatial(context: Context, effect: String, reason: String) {
+        if (effect == Config.EFFECT_DOLBY) {
+            setSpatial(context, true, reason)
+            return
+        }
+        val restore = RemotePrefs.bool(context, Config.PREF_SPATIAL_RESTORE, true)
+        val forced = state(context).getBoolean(KEY_SPATIAL_FORCED, false)
+        if (restore && forced) setSpatial(context, false, "restore:$reason")
+    }
+
+    // ---------- 队列与重试 ----------
+
+    private fun enqueue(value: String, reason: String) {
+        desiredValue = value
+        desiredReason = reason
+    }
+
+    private fun clearDesired() {
+        desiredValue = null
+        desiredReason = ""
+        retryAttempt = 0
+        cancelRetry()
+    }
+
+    private fun scheduleRetry(reason: String) {
+        if (desiredValue == null) return
+        val index = retryAttempt
+        if (index >= RETRY_DELAYS.size) {
+            // 不丢弃目标：转入"等待入口"。用户下次打开音质音效页，
+            // 或 2 秒轮询发现入口可用时会补执行。
+            HookLog.w(
+                id,
+                "重试 ${RETRY_DELAYS.size} 次仍未成功，目标 $desiredValue 转入等待" +
+                    "（打开一次「音质音效」页面即可补执行，$reason）"
+            )
+            retryAttempt = 0
+            nextRetryAt = Long.MAX_VALUE
+            return
+        }
+        retryAttempt++
+        val delay = RETRY_DELAYS[index]
+        cancelRetry()
+        nextRetryAt = System.currentTimeMillis() + delay
+        val task = Runnable {
+            // 先释放任务引用：poll 的补执行用它判断"是否已有排定重试"
+            retryTask = null
+            nextRetryAt = Long.MAX_VALUE
+            flushDesired("retry#${index + 1}")
+        }
+        retryTask = task
+        main.postDelayed(task, delay)
+        HookLog.d(id, "${delay}ms 后重试（第 ${index + 1}/${RETRY_DELAYS.size} 次，目标 ${desiredValue}）")
+    }
+
+    private fun cancelRetry() {
+        retryTask?.let { main.removeCallbacks(it) }
+        retryTask = null
+        nextRetryAt = Long.MAX_VALUE
+    }
+
+    private fun flushDesired(reason: String) {
+        val target = desiredValue ?: return
+        val ctx = HookEnv.context() ?: return
+        val devId = AudioProbe.deviceId(ctx)
+        // 环境可能已变：优先按当前设备的锁定值执行
+        val locked = lockedEffect(ctx, devId)
+        val effective = locked ?: target
+        HookLog.i(id, "重试执行目标 $effective（设备=$devId，$reason）")
+        apply(ctx, effective, reason, devId, locked)
     }
 
     // ---------- UI 命令通道 ----------
@@ -311,35 +601,47 @@ class EffectSwitchEngine : EffectRule {
         // 感知到用户在 UI 里拨动的开关，并及时输出"详细日志 → 开/关"的可见日志
         runCatching { LiveConfig.diagnostic(ctx) }
         if (!RemotePrefs.bool(ctx, PrefKeys.ENABLED, true)) return
+
         // 走 provider 读实时值：XSharedPreferences 的缓存会让长驻进程看不到新命令
         val raw = RemotePrefs.string(ctx, "cmd_effect", "")
-        if (raw.isEmpty() || raw == lastCmd) return
-        lastCmd = raw
-        val value = raw.substringBefore('@')
-        if (!value.startsWith("spatial:")) {
-            if (value !in Config.EFFECT_VALUES) return
-            HookLog.i(id, "收到手动命令 → $value")
-            apply(ctx, value, "manual")
-            return
+        if (raw.isNotEmpty() && raw != lastCmd) {
+            lastCmd = raw
+            val value = raw.substringBefore('@')
+            if (!value.startsWith("spatial:")) {
+                if (value in Config.EFFECT_VALUES) {
+                    HookLog.i(id, "收到手动命令 → $value")
+                    // 手动命令不做设备确认，立即执行；失败会自动进队列重试
+                    val devId = AudioProbe.deviceId(ctx)
+                    apply(ctx, value, "manual", devId, lockedEffect(ctx, devId))
+                    return
+                }
+                HookLog.w(id, "忽略非法手动命令：$value")
+            } else {
+                // 显式开/关沉浸声（不受"杜比联动"开关限制）
+                val on = value.removePrefix("spatial:") == "on"
+                HookLog.i(id, "收到手动命令 → 沉浸声 ${if (on) "开" else "关"}")
+                main.post { setSpatial(ctx, on, "manual", manual = true) }
+                return
+            }
         }
-        // 显式开/关沉浸声（不受"杜比联动"开关限制）
-        val on = value.removePrefix("spatial:") == "on"
-        HookLog.i(id, "收到手动命令 → 沉浸声 ${if (on) "开" else "关"}")
-        main.post { setSpatial(ctx, on, "manual", manual = true) }
+
+        // 兜底补执行：重试上限用尽后目标会转入"等待入口"（retryTask 为 null），
+        // 一旦用户打开过「音质音效」页（pref 重新捕获），这里 2 秒内就会补上。
+        if (desiredValue != null && retryTask == null && pref != null && listener != null) {
+            flushDesired("poll")
+        }
     }
 
     /**
      * 把沉浸声开关切到指定状态。
      * 只调回调不写设置——这与档位切换走的是同一条"应用认可的入口"。
-     */
-    /**
-     * 统一切换沉浸声。
      *
      * manual=true 时忽略「杜比联动」总开关 —— 用户在模块里显式点"开/关"属于手动操作，
-     * 不该被联动开关拦住（v0.5.0 只能开不能关，就是因为这里只有一个方向）。
+     * 不该被联动开关拦住。
      *
-     * 同时记录"这个开是不是我们打开的"（KEY_SPATIAL_FORCED），
-     * 切回其它档位时才能安全还原，不会把用户自己开的关掉。
+     * 【v0.22.0 修复】`setChecked` 是 void 方法，成功时也返回 null。
+     * 旧实现用 `if (callMethod(...) == null)` 判断失败，于是每次都误入
+     * `setValue(Boolean)` 分支抛 NoSuchMethodError。现在改成直接调用 + 异常兜底。
      */
     private fun setSpatial(context: Context, on: Boolean, reason: String, manual: Boolean = false) {
         val linkEnabled = RemotePrefs.bool(context, Config.PREF_SPATIAL_WITH_DOLBY, true)
@@ -363,30 +665,60 @@ class EffectSwitchEngine : EffectRule {
             HookLog.w(id, "沉浸声开关没有回调，无法切换（$reason）")
             return
         }
-        runCatching {
+        try {
             XposedHelpers.callMethod(l, "onPreferenceChange", p, on)
-            if (HookDsl.callMethod(p, "setChecked", on) == null) {
-                HookDsl.callMethod(p, "setValue", on)
-            }
+
+            // setChecked 是 void：成功也返回 null，不能用返回值判断成败。
+            // 先 setChecked，真抛异常才退回 setValue。
+            runCatching { XposedHelpers.callMethod(p, "setChecked", on) }
+                .onFailure { first ->
+                    runCatching { XposedHelpers.callMethod(p, "setValue", on) }
+                        .onFailure { second ->
+                            HookLog.w(
+                                id,
+                                "同步沉浸声控件失败：setChecked=${first.javaClass.simpleName}, " +
+                                    "setValue=${second.javaClass.simpleName}"
+                            )
+                        }
+                }
+
             state(context).edit().putBoolean(KEY_SPATIAL_FORCED, on).apply()
             // 实际切换成功后立即上报，UI 高亮跟真实状态同步
             reportIpcSpatial(context, on)
             HookLog.i("Cal", "沉浸声 → $on（$reason）")
-        }.onFailure {
-            HookLog.e(id, "沉浸声切换失败：${it.javaClass.simpleName}: ${it.message}")
+        } catch (t: Throwable) {
+            val cause = t.cause ?: t
+            HookLog.e(id, "沉浸声切换失败：${cause.javaClass.simpleName}: ${cause.message}")
+            if (cause is IllegalStateException &&
+                cause.message?.contains("not attached", ignoreCase = true) == true
+            ) {
+                spatialPref = null
+                spatialListener = null
+                HookLog.w(id, "沉浸声入口已失效，清理后等待重新捕获")
+            }
         }
     }
+
+    // ---------- 存储 ----------
 
     private fun state(context: Context) =
         context.getSharedPreferences(STATE_FILE, Context.MODE_PRIVATE)
 
     private fun lastUserEffect(context: Context): String? {
         val v = state(context).getString(KEY_LAST_USER, null) ?: return null
-        // 旧版本可能写入过 true/数字之类；只认合法档位
+        // 旧版本可能写入过 true/数字之类；只认合法且非 none 的档位
         if (v !in Config.EFFECT_VALUES || v == VALUE_NONE) {
-            state(context).edit().remove(KEY_LAST_USER).apply()
+            state(context).edit().remove(KEY_LAST_USER).remove(KEY_LAST_USER_DEVICE).apply()
             return null
         }
         return v
+    }
+
+    /** 把当前档位推给模块进程（UI 高亮依赖它） */
+    private fun reportEffect(value: String) {
+        if (value !in Config.EFFECT_VALUES) return
+        runCatching {
+            com.hyperfix.misoundx.core.Ipc.reportEffect(HookEnv.context(), value)
+        }
     }
 }
