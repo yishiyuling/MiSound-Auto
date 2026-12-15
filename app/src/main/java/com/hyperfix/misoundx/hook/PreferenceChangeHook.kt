@@ -129,6 +129,12 @@ class PreferenceChangeHook : EffectRule {
     }
 
     private fun log(pref: Any?, value: String?, how: String) {
+        // 引擎自己调用 listener / setValue / setChecked 时产生的回调：
+        // 不能当作用户手动切换（否则会被写进 last_user_effect，污染记忆）
+        if (engine?.isSelfCall() == true) {
+            HookLog.d(id, "忽略模块自触发事件（$how）")
+            return
+        }
         val key = HookDsl.callMethod(pref, "getKey") as? String
         if (key.isNullOrEmpty()) {
             // 拿不到 key 就把全类名记下来，用于反查容器

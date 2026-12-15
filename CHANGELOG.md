@@ -2,6 +2,20 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.30.1（versionCode 35）
+
+切换链路 P0 修复（针对偶发不生效 / 只切到小米音效）：
+
+- `onPreferenceChange` 返回 false 不再当成功：不 `setValue`、不推进 `applied*`、不 `reportEffect`，
+  改为入队重试（`onApplyRejected`）
+- 切杜比前先打开沉浸声：新增 `openSpatialBeforeDolby()`；若应用仍拒绝且沉浸声是本次刚开的，
+  200ms 后重试一次
+- 自触发隔离：引擎调用 listener / setValue / setChecked 期间置 `selfCall`，
+  `PreferenceChangeHook` 跳过对应回调，避免模块自己或应用回写的值被记成"用户选择"污染记忆
+- 设备锁定三态读取：`Ipc.lookupPrefString` 区分 Value / NotFound / Unavailable；
+  `lockedState` 三态化，读取失败时不重判、沿用 `appliedLock`
+- `setSpatial` 返回 Boolean（本次是否真的从相反状态切换），供杜比重试判断
+
 ## v0.30.0（versionCode 34）
 
 **整体迁移到 Jetpack Compose + Material3**（业务链路零改动）：

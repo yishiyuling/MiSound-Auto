@@ -11,6 +11,7 @@ import de.robv.android.xposed.XposedHelpers
 import com.hyperfix.misoundx.Config
 import com.hyperfix.misoundx.core.HookEnv
 import com.hyperfix.misoundx.core.HookLog
+import com.hyperfix.misoundx.core.Ipc
 import com.hyperfix.misoundx.core.PrefKeys
 import com.hyperfix.misoundx.core.RemotePrefs
 
@@ -147,6 +148,39 @@ class EffectSwitchEngine : EffectRule {
 
     @Volatile
     private var lastReportedAt = 0L
+
+    // ---------- 来源隔离 ----------
+
+    /**
+     * 引擎正在调用目标应用的 listener / setValue / setChecked。
+     *
+     * 这些调用会再次穿过 [PreferenceChangeHook]（`callChangeListener`、
+     * `ListPreference.setValue`），若不标记来源，模块自己的操作会被当成
+     * "用户手动切档"写进 `last_user_effect`，应用内部回写的 `misound` 也会被同样记录，
+     * 造成记忆污染 → 断开设备后恢复成小米音效。
+     */
+    @Volatile
+    private var selfCall = false
+
+    internal fun isSelfCall(): Boolean = selfCall
+
+    /**
+     * 设备锁定配置的三态读取结果。
+     *
+     * provider 不可达且 XSharedPreferences 里也没有该键时无法判断是"没锁"还是"读不到"，
+     * 此时必须返回 [Unknown] 而不是把 `null` 当"未锁定"去走自动规则 ——
+     * 否则一次读取失败就会把锁定设备的档位改掉。
+     */
+    private sealed class LockState {
+        /** 明确没有锁定（键不存在 / 值为空 / 非法值） */
+        object None : LockState()
+
+        /** 读取失败，无法判断 */
+        object Unknown : LockState()
+
+        /** 有合法锁定值 */
+        data class Value(val value: String) : LockState()
+    }
 
     private val cmdPoll = object : Runnable {
         override fun run() {
@@ -339,7 +373,13 @@ class EffectSwitchEngine : EffectRule {
         // 上报当前设备给模块 UI（设置页据此列出并高亮），失败不影响切换
         reportDevice(context, devId)
 
-        val locked = lockedEffect(context, devId)
+        val lock = lockedState(context, devId)
+        if (lock === LockState.Unknown) {
+            // 读取失败：不重判、不改档位、不清排队目标；下一次事件/轮询会再读一次
+            HookLog.w(id, "读取设备锁定失败（provider 不可达且无本地回退），本次不重判（$reason）")
+            return
+        }
+        val locked = (lock as? LockState.Value)?.value
         val deviceChanged = devId != appliedDevice
         val lockChanged = locked != null && locked != appliedLock
 
@@ -394,13 +434,32 @@ class EffectSwitchEngine : EffectRule {
     }
 
     /**
-     * 读取设备锁定档位。配置写在模块 SP（UI 可直接读写），
-     * 这里用 RemotePrefs 走 provider 实时读，UI 改完下一个事件立即生效。
+     * 读取设备锁定档位（三态）。
+     *
+     * 配置写在模块 SP（UI 可直接读写），优先走 provider 实时读：
+     *  - provider 给出明确的 NotFound / Value → 直接采用（UI 改完下一个事件立即生效）
+     *  - provider 不可达 → 尝试 XSharedPreferences 回退；那里也没有该键则返回 [LockState.Unknown]，
+     *    由调用方决定「沿用上次 appliedLock、不重判」
      */
-    private fun lockedEffect(context: Context, devId: String): String? {
-        if (devId == DEV_NONE) return null
-        val v = RemotePrefs.string(context, PrefKeys.DEVICE_LOCK_PREFIX + devId, "")
-        return v.takeIf { it in Config.EFFECT_VALUES }
+    private fun lockedState(context: Context, devId: String): LockState {
+        if (devId == DEV_NONE) return LockState.None
+        val key = PrefKeys.DEVICE_LOCK_PREFIX + devId
+        return when (val r = Ipc.lookupPrefString(context, key)) {
+            is Ipc.PrefLookup.Value ->
+                r.value.takeIf { it in Config.EFFECT_VALUES }
+                    ?.let { LockState.Value(it) } ?: LockState.None
+
+            Ipc.PrefLookup.NotFound -> LockState.None
+
+            Ipc.PrefLookup.Unavailable -> {
+                if (RemotePrefs.contains(key)) {
+                    val v = RemotePrefs.string(key, "")
+                    if (v in Config.EFFECT_VALUES) LockState.Value(v) else LockState.None
+                } else {
+                    LockState.Unknown
+                }
+            }
+        }
     }
 
     /**
@@ -457,17 +516,46 @@ class EffectSwitchEngine : EffectRule {
         value: String,
         reason: String,
         devId: String,
-        lockValue: String?
+        lockValue: String?,
+        allowSpatialRetry: Boolean = true
     ) {
         try {
-            val accepted = XposedHelpers.callMethod(l, "onPreferenceChange", p, value) as? Boolean ?: true
+            // 切杜比前先把沉浸声打开：部分版本会校验 spatial_audio_switch 已开才接受 dolby。
+            // 返回 true 表示本次确实从关切到了开。
+            val spatialOpened =
+                if (value == Config.EFFECT_DOLBY) openSpatialBeforeDolby(context, reason) else false
 
-            // listener 只负责应用效果，不会改控件值；这里同步一次 UI
-            runCatching { XposedHelpers.callMethod(p, "setValue", value) }
-                .onFailure { HookLog.d(id, "同步档位控件失败：${it.javaClass.simpleName}") }
+            val accepted: Boolean
+            val prevSelf = selfCall
+            selfCall = true
+            try {
+                accepted = XposedHelpers.callMethod(l, "onPreferenceChange", p, value) as? Boolean ?: true
+                // listener 只负责应用效果，不会改控件值；这里同步一次 UI。
+                // 仅在 accepted 时 setValue：拒绝时不能把界面强行改成未生效的值。
+                if (accepted) {
+                    runCatching { XposedHelpers.callMethod(p, "setValue", value) }
+                        .onFailure { HookLog.d(id, "同步档位控件失败：${it.javaClass.simpleName}") }
+                }
+            } finally {
+                selfCall = prevSelf
+            }
 
             if (!accepted) {
-                HookLog.w(id, "目标应用拒绝了 $value（$reason），可能前置条件不满足")
+                if (value == Config.EFFECT_DOLBY && spatialOpened && allowSpatialRetry) {
+                    // 沉浸声刚开，应用可能还没刷新状态：200ms 后重试一次
+                    HookLog.w(
+                        id,
+                        "目标应用拒绝了 $value（$reason），沉浸声刚开启，200ms 后重试一次"
+                    )
+                    main.postDelayed(
+                        { execute(context, p, l, value, reason, devId, lockValue, false) },
+                        200L
+                    )
+                    return
+                }
+                HookLog.w(id, "目标应用拒绝了 $value（$reason），不记为已生效，进入重试")
+                onApplyRejected(value, reason)
+                return
             }
 
             appliedDevice = devId
@@ -489,6 +577,26 @@ class EffectSwitchEngine : EffectRule {
             onApplyFailure(context, p, value, reason, devId, t)
         }
     }
+
+    /**
+     * 目标应用明确拒绝（`onPreferenceChange` 返回 false）。
+     *
+     * 不能当成功：不改控件、不上报、不推进 applied；目标进队列等重试。
+     * 与异常失败保持一致，保留 `appliedDevice` 为空，避免后续事件被误判成"设备未变"。
+     */
+    private fun onApplyRejected(value: String, reason: String) {
+        appliedDevice = ""
+        appliedValue = null
+        appliedLock = null
+        enqueue(value, reason)
+        scheduleRetry(reason)
+    }
+
+    /**
+     * 切杜比前的沉浸声预处理。返回 true 表示本次确实把沉浸声从关切到了开。
+     */
+    private fun openSpatialBeforeDolby(context: Context, reason: String): Boolean =
+        runCatching { setSpatial(context, true, "pre:$reason") }.getOrDefault(false)
 
     private fun onApplyFailure(
         context: Context,
@@ -583,10 +691,26 @@ class EffectSwitchEngine : EffectRule {
         val ctx = HookEnv.context() ?: return
         val devId = AudioProbe.deviceId(ctx)
         // 环境可能已变：优先按当前设备的锁定值执行
-        val locked = lockedEffect(ctx, devId)
-        val effective = locked ?: target
+        val lock = lockedState(ctx, devId)
+        val effective: String
+        val lockValue: String?
+        when (lock) {
+            is LockState.Value -> {
+                effective = lock.value
+                lockValue = lock.value
+            }
+            LockState.Unknown -> {
+                // 读不到锁定：沿用上次的锁定标记，不制造 lockChanged
+                effective = target
+                lockValue = appliedLock
+            }
+            LockState.None -> {
+                effective = target
+                lockValue = null
+            }
+        }
         HookLog.i(id, "重试执行目标 $effective（设备=$devId，$reason）")
-        apply(ctx, effective, reason, devId, locked)
+        apply(ctx, effective, reason, devId, lockValue)
     }
 
     // ---------- UI 命令通道 ----------
@@ -612,7 +736,13 @@ class EffectSwitchEngine : EffectRule {
                     HookLog.i(id, "收到手动命令 → $value")
                     // 手动命令不做设备确认，立即执行；失败会自动进队列重试
                     val devId = AudioProbe.deviceId(ctx)
-                    apply(ctx, value, "manual", devId, lockedEffect(ctx, devId))
+                    val lock = lockedState(ctx, devId)
+                    val lockValue = when (lock) {
+                        is LockState.Value -> lock.value
+                        LockState.Unknown -> appliedLock
+                        LockState.None -> null
+                    }
+                    apply(ctx, value, "manual", devId, lockValue)
                     return
                 }
                 HookLog.w(id, "忽略非法手动命令：$value")
@@ -620,7 +750,10 @@ class EffectSwitchEngine : EffectRule {
                 // 显式开/关沉浸声（不受"杜比联动"开关限制）
                 val on = value.removePrefix("spatial:") == "on"
                 HookLog.i(id, "收到手动命令 → 沉浸声 ${if (on) "开" else "关"}")
-                main.post { setSpatial(ctx, on, "manual", manual = true) }
+                main.post {
+                    setSpatial(ctx, on, "manual", manual = true)
+                    Unit
+                }
                 return
             }
         }
@@ -642,50 +775,65 @@ class EffectSwitchEngine : EffectRule {
      * 【v0.22.0 修复】`setChecked` 是 void 方法，成功时也返回 null。
      * 旧实现用 `if (callMethod(...) == null)` 判断失败，于是每次都误入
      * `setValue(Boolean)` 分支抛 NoSuchMethodError。现在改成直接调用 + 异常兜底。
+     *
+     * @return true 表示本次确实把开关从相反状态切到了 [on]；
+     *         已处于 [on] / 前置条件不满足 / 失败均返回 false（[execute] 据此决定是否重试）。
      */
-    private fun setSpatial(context: Context, on: Boolean, reason: String, manual: Boolean = false) {
+    private fun setSpatial(
+        context: Context,
+        on: Boolean,
+        reason: String,
+        manual: Boolean = false
+    ): Boolean {
         val linkEnabled = RemotePrefs.bool(context, Config.PREF_SPATIAL_WITH_DOLBY, true)
         if (!manual && !linkEnabled) {
             HookLog.i(id, "沉浸声联动已关闭（读到 linkEnabled=$linkEnabled），跳过（$reason）")
-            return
+            return false
         }
         val p = spatialPref
         if (p == null) {
             HookLog.w(id, "未捕获沉浸声开关 —— 请打开一次「音质音效」页面（$reason）")
-            return
+            return false
         }
         val current = HookDsl.callMethod(p, "isChecked") as? Boolean
         if (current == on) {
             HookLog.d(id, "沉浸声已是 $on，无需操作（$reason）")
             reportIpcSpatial(context, on)
-            return
+            return false
         }
         val l = spatialListener ?: HookDsl.getObjectField(p, "mOnChangeListener")
         if (l == null) {
             HookLog.w(id, "沉浸声开关没有回调，无法切换（$reason）")
-            return
+            return false
         }
         try {
-            XposedHelpers.callMethod(l, "onPreferenceChange", p, on)
+            val prevSelf = selfCall
+            selfCall = true
+            try {
+                XposedHelpers.callMethod(l, "onPreferenceChange", p, on)
 
-            // setChecked 是 void：成功也返回 null，不能用返回值判断成败。
-            // 先 setChecked，真抛异常才退回 setValue。
-            runCatching { XposedHelpers.callMethod(p, "setChecked", on) }
-                .onFailure { first ->
-                    runCatching { XposedHelpers.callMethod(p, "setValue", on) }
-                        .onFailure { second ->
-                            HookLog.w(
-                                id,
-                                "同步沉浸声控件失败：setChecked=${first.javaClass.simpleName}, " +
-                                    "setValue=${second.javaClass.simpleName}"
-                            )
-                        }
-                }
+                // setChecked 是 void：成功也返回 null，不能用返回值判断成败。
+                // 先 setChecked，真抛异常才退回 setValue。
+                runCatching { XposedHelpers.callMethod(p, "setChecked", on) }
+                    .onFailure { first ->
+                        runCatching { XposedHelpers.callMethod(p, "setValue", on) }
+                            .onFailure { second ->
+                                HookLog.w(
+                                    id,
+                                    "同步沉浸声控件失败：setChecked=${first.javaClass.simpleName}, " +
+                                        "setValue=${second.javaClass.simpleName}"
+                                )
+                            }
+                    }
+            } finally {
+                selfCall = prevSelf
+            }
 
             state(context).edit().putBoolean(KEY_SPATIAL_FORCED, on).apply()
             // 实际切换成功后立即上报，UI 高亮跟真实状态同步
             reportIpcSpatial(context, on)
             HookLog.i("Cal", "沉浸声 → $on（$reason）")
+            return true
         } catch (t: Throwable) {
             val cause = t.cause ?: t
             HookLog.e(id, "沉浸声切换失败：${cause.javaClass.simpleName}: ${cause.message}")
@@ -696,6 +844,7 @@ class EffectSwitchEngine : EffectRule {
                 spatialListener = null
                 HookLog.w(id, "沉浸声入口已失效，清理后等待重新捕获")
             }
+            return false
         }
     }
 

@@ -62,6 +62,35 @@ object Ipc {
         return if (b.getString("type") == "string") b.getString("string") else null
     }
 
+    /**
+     * `getPref` 的三态结果：区分「provider 不可达」与「键确实不存在」。
+     *
+     * [readPrefString] 把两者都折叠成 `null`；对于「读取失败时不要误判成未配置」
+     * 的场景（例如按设备锁定档位），必须知道是"没锁"还是"读不到"。
+     *
+     * 判定依据是 LogProvider `getPref` 的返回字段：
+     *  - `ok=true, found=false` → 模块进程可访问，只是这个键没写过 → [NotFound]
+     *  - `found=true, type=string` → [Value]
+     *  - `call` 抛异常 / 返回 null / `ok=false` → [Unavailable]
+     */
+    sealed class PrefLookup {
+        data class Value(val value: String) : PrefLookup()
+        object NotFound : PrefLookup()
+        object Unavailable : PrefLookup()
+    }
+
+    fun lookupPrefString(context: Context?, key: String): PrefLookup {
+        val ctx = context ?: return PrefLookup.Unavailable
+        val b = runCatching {
+            val extras = Bundle().apply { putString("token", RemotePrefs.token()) }
+            ctx.contentResolver.call(URI, "getPref", key, extras)
+        }.getOrNull() ?: return PrefLookup.Unavailable
+        if (!b.getBoolean("ok", false)) return PrefLookup.Unavailable
+        if (!b.getBoolean("found", false)) return PrefLookup.NotFound
+        if (b.getString("type") != "string") return PrefLookup.NotFound
+        return PrefLookup.Value(b.getString("string") ?: "")
+    }
+
     fun heartbeat(context: Context?, payload: String) {
         val ctx = context ?: return
         runCatching {
