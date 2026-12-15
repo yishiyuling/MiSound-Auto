@@ -168,7 +168,10 @@ class PreferenceChangeHook : EffectRule {
 
         if (pref != null) {
             val changeListener = HookDsl.getObjectField(pref, "mOnChangeListener")
-            engine?.onPreferenceTouched(key, pref, changeListener, value)
+            // 来源判定：callChangeListener 属于"用户确认选择"路径；
+            // ListPreference.setValue 多为应用代码回写（含异步回写），不能记成用户偏好
+            val fromUser = how == "callChangeListener"
+            engine?.onPreferenceTouched(key, pref, changeListener, value, fromUser)
             if (changeListener == null) HookLog.d(id, "未取到 mOnChangeListener（字段名可能变化）")
         }
     }

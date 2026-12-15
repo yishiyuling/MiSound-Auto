@@ -2,6 +2,18 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.34.0（versionCode 39）
+
+切换链路 P4（收尾与门禁）：
+
+- 记忆来源判定：`onPreferenceTouched` 增加 `fromUser`；只有 `callChangeListener`（用户确认选择）
+  才写 `last_user_effect`，`ListPreference.setValue` 路径（应用代码/异步回写）仅上报真实值
+- APK 门禁：新增 `tests/verify_apk.py`，校验 versionCode/Name、min/targetSdk、非 debuggable、
+  无危险权限、签名有效、P0–P4 关键 dex 符号、体积范围
+- 清理废弃构建链：移除 `tools/build_apk.sh`，README 与 `verify_repo.py` 同步
+- 诊断导出：关于页新增「导出诊断信息」，复制版本/目标/档位/开关/设备列表/日志快照
+- 版本 0.33.0(38) → 0.34.0(39)
+
 ## v0.33.0（versionCode 38）
 
 切换链路 P3（收尾与质量保障）：

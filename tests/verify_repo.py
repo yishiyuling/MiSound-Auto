@@ -13,7 +13,7 @@
     6. 自定义壁纸相关残留为 0
     7. Kotlin 注释中无会导致 unclosed comment 的 /* 路径通配
     8. 仓库中不含构建产物
-    9. 切换链路关键不变量（P0-P3）仍在
+    9. 切换链路关键不变量（P0-P4）仍在
 """
 
 from __future__ import annotations
@@ -57,8 +57,8 @@ REQUIRED = [
     "build.gradle.kts", "settings.gradle.kts", "gradle.properties",
     "app/build.gradle.kts", "app/proguard-rules.pro",
     "app/src/main/AndroidManifest.xml", "app/src/main/assets/xposed_init",
-    "tools/build_apk.sh", "tools/verify_injection.sh", "tools/add_dex.py",
-    "tests/contracts.txt", "tests/verify_repo.py",
+    "tools/verify_injection.sh", "tools/add_dex.py",
+    "tests/contracts.txt", "tests/verify_repo.py", "tests/verify_apk.py",
     ".github/workflows/verify.yml",
 ]
 missing = [f for f in REQUIRED if not (ROOT / f).exists()]
@@ -205,7 +205,7 @@ for pattern in ("**/*.class", "**/*.apk", "**/*.dex", "**/res.zip", "**/*.pyc"):
 check("8. 源码区无构建产物", not artifacts,
       f"{len(artifacts)} 个: {', '.join(artifacts[:10])}" if artifacts else "0 个")
 
-# ---------------------------------------------------------------- 9. 切换链路不变量（P0-P3）
+# ---------------------------------------------------------------- 9. 切换链路不变量（P0-P4）
 engine_text = read(JAVA / "com/hyperfix/misoundx/hook/EffectSwitchEngine.kt")
 hook_text = read(JAVA / "com/hyperfix/misoundx/hook/PreferenceChangeHook.kt")
 ipc_text = read(JAVA / "com/hyperfix/misoundx/core/Ipc.kt")
@@ -228,9 +228,13 @@ invariants = {
     "P3-1 命令游标持久化": "KEY_LAST_CMD" in engine_text,
     "P3-2 记忆静默窗口": "justAppliedUntil" in engine_text,
     "P3-3 恢复后首次校验": "verifyRestored" in engine_text,
+    "P4-1 记忆来源判定": "fromUser" in engine_text and "fromUser" in hook_text,
+    "P4-2 APK 门禁脚本": (ROOT / "tests" / "verify_apk.py").exists(),
+    "P4-3 废弃构建链已移除": not (ROOT / "tools" / "build_apk.sh").exists(),
+    "P4-4 诊断导出": "captureDiagnostics" in read(JAVA / "com/hyperfix/misoundx/ui/compose/AppState.kt"),
 }
 missing_inv = [k for k, ok in invariants.items() if not ok]
-check("9. 切换链路不变量（P0-P3）", not missing_inv,
+check("9. 切换链路不变量（P0-P4）", not missing_inv,
       f"缺失 {len(missing_inv)}: {', '.join(missing_inv)}" if missing_inv
       else f"{len(invariants)} 项全在")
 

@@ -289,6 +289,45 @@ class AppState(private val activity: ComponentActivity) {
         }.onFailure { toast("复制失败：${it.javaClass.simpleName}") }
     }
 
+    /**
+     * 复制诊断快照：版本 / 目标 / 档位 / 开关 / 设备列表 / 运行日志。
+     *
+     * 与 [captureLog] 的区别：不只是日志，还带当前状态，反馈偶发问题时不用再口头描述界面。
+     */
+    fun captureDiagnostics() {
+        val sb = StringBuilder()
+        sb.appendLine("MiSound Auto 诊断快照")
+        sb.appendLine("version: v${Config.VERSION}")
+        sb.appendLine("target: ${target.ifEmpty { "-" }}")
+        sb.appendLine("effect: ${effect.ifEmpty { "-" }}  spatial=${spatial ?: "-"}")
+        sb.appendLine(
+            "switches: enabled=$switchEnabled auto=$switchAuto " +
+                "spatialLink=$switchSpatial restore=$switchSpatialRestore"
+        )
+        sb.appendLine("devices:")
+        if (devices.isEmpty()) {
+            sb.appendLine("  (none)")
+        } else {
+            devices.forEach { d ->
+                sb.appendLine(
+                    "  ${d.label} | id=${d.id} | lock=${d.locked.ifEmpty { "-" }}" +
+                        (if (d.current) " | current" else "")
+                )
+            }
+        }
+        val entries = LogRepo.snapshot()
+        sb.appendLine("logs: ${entries.size}")
+        sb.appendLine("---")
+        entries.forEach { sb.appendLine(it.render()) }
+
+        val text = sb.toString()
+        runCatching {
+            val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("misoundx-diag", text))
+            toast(activity.getString(R.string.toast_diag_captured))
+        }.onFailure { toast("复制失败：${it.javaClass.simpleName}") }
+    }
+
     fun openGitHub() {
         val url = Config.REPO_URL
         runCatching {

@@ -52,6 +52,14 @@ fun AboutScreen(state: AppState) {
         Spacer(Modifier.height(16.dp))
 
         ActionCard(
+            title = stringResource(R.string.about_diag),
+            summary = stringResource(R.string.about_diag_sub),
+            action = stringResource(R.string.about_diag_action)
+        ) { state.captureDiagnostics() }
+
+        Spacer(Modifier.height(12.dp))
+
+        ActionCard(
             title = stringResource(R.string.about_capture_log),
             summary = stringResource(R.string.about_capture_log_sub),
             action = stringResource(R.string.about_capture_action)

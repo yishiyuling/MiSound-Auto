@@ -249,7 +249,13 @@ class EffectSwitchEngine : EffectRule {
      * key 必须校验：v0.4.0 收过一次 `spatial_audio_switch → true`，
      * 结果把布尔型监听器当成了档位监听器，切换时直接 ClassCastException。
      */
-    fun onPreferenceTouched(key: String, preference: Any?, changeListener: Any?, value: String?) {
+    fun onPreferenceTouched(
+        key: String,
+        preference: Any?,
+        changeListener: Any?,
+        value: String?,
+        fromUser: Boolean = true
+    ) {
         if (key != Config.EFFECT_KEY) return
 
         val firstCapture = pref == null || listener == null
@@ -277,6 +283,14 @@ class EffectSwitchEngine : EffectRule {
         }
         if (value !in Config.EFFECT_VALUES) {
             HookLog.w(id, "非档位取值，忽略：$value")
+            return
+        }
+
+        // P4：来源判定 —— 只有 callChangeListener（用户确认选择）才写用户记忆；
+        // ListPreference.setValue 多为应用代码回写（含异步回写），只同步真实值
+        if (!fromUser) {
+            HookLog.d(id, "非用户选择来源，仅上报真实值不写记忆：$value")
+            reportEffect(value)
             return
         }
 
