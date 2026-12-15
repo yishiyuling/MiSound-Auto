@@ -45,6 +45,9 @@ import com.hyperfix.misoundx.R
 fun HomeScreen(state: AppState) {
     val status = state.status
     val enabled = status?.enabled ?: true
+    // 回执未到（pending 非空）期间禁用全部档位/沉浸声按钮：
+    // 2 秒命令槽只执行最后一次点击，避免连点导致"点了 A 却执行 B"
+    val canSwitch = enabled && state.pending == null
 
     Column(
         modifier = Modifier
@@ -75,7 +78,7 @@ fun HomeScreen(state: AppState) {
                 SegmentButton(
                     label = stringResource(R.string.btn_misound),
                     selected = state.effect == Config.EFFECT_MISOUND,
-                    enabled = enabled,
+                    enabled = canSwitch,
                     pending = state.pending == Config.EFFECT_MISOUND,
                     modifier = Modifier.weight(1f)
                 ) { state.sendCommand(Config.EFFECT_MISOUND, "切换 → 小米音效") }
@@ -83,7 +86,7 @@ fun HomeScreen(state: AppState) {
                 SegmentButton(
                     label = stringResource(R.string.btn_dolby),
                     selected = state.effect == Config.EFFECT_DOLBY,
-                    enabled = enabled,
+                    enabled = canSwitch,
                     pending = state.pending == Config.EFFECT_DOLBY,
                     modifier = Modifier.weight(1f)
                 ) { state.sendCommand(Config.EFFECT_DOLBY, "切换 → 杜比全景声") }
@@ -91,7 +94,7 @@ fun HomeScreen(state: AppState) {
                 SegmentButton(
                     label = stringResource(R.string.btn_none),
                     selected = state.effect == Config.EFFECT_NONE,
-                    enabled = enabled,
+                    enabled = canSwitch,
                     pending = state.pending == Config.EFFECT_NONE,
                     modifier = Modifier.weight(1f)
                 ) { state.sendCommand(Config.EFFECT_NONE, "切换 → 原声") }
@@ -106,7 +109,7 @@ fun HomeScreen(state: AppState) {
                 SegmentButton(
                     label = stringResource(R.string.btn_spatial_on),
                     selected = state.spatial == true,
-                    enabled = enabled,
+                    enabled = canSwitch,
                     pending = state.pending == "spatial:on",
                     modifier = Modifier.weight(1f)
                 ) { state.sendCommand("spatial:on", "沉浸声 开") }
@@ -114,7 +117,7 @@ fun HomeScreen(state: AppState) {
                 SegmentButton(
                     label = stringResource(R.string.btn_spatial_off),
                     selected = state.spatial == false,
-                    enabled = enabled,
+                    enabled = canSwitch,
                     pending = state.pending == "spatial:off",
                     modifier = Modifier.weight(1f)
                 ) { state.sendCommand("spatial:off", "沉浸声 关") }

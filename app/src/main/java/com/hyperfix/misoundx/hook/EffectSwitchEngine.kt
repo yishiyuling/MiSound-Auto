@@ -73,6 +73,12 @@ class EffectSwitchEngine : EffectRule {
         /** 设备上报节流：同一设备 10 秒内不重复走 IPC */
         const val DEVICE_REPORT_MIN_GAP_MS = 10_000L
 
+        /** 手动命令优先窗口：这段时间内设备事件不得覆盖用户刚选的档位（换设备除外） */
+        const val MANUAL_PRIORITY_MS = 5_000L
+
+        /** 执行后回读校验延迟：应用内部可能异步回写/回滚，等一拍再读 */
+        const val VERIFY_DELAY_MS = 300L
+
         const val VALUE_NONE = "none"
         const val DEV_NONE = "none"
         const val CLS_BLUETOOTH = "蓝牙"
@@ -163,6 +169,15 @@ class EffectSwitchEngine : EffectRule {
     private var selfCall = false
 
     internal fun isSelfCall(): Boolean = selfCall
+
+    // ---------- 手动命令优先 ----------
+
+    /** 最近一次手动命令时间与设备：窗口内设备事件不得覆盖 */
+    @Volatile
+    private var lastManualAt = 0L
+
+    @Volatile
+    private var lastManualDevId = ""
 
     /**
      * 设备锁定配置的三态读取结果。
@@ -370,6 +385,15 @@ class EffectSwitchEngine : EffectRule {
             HookLog.d(id, "模块总开关已关闭（$reason）")
             return
         }
+        // 手动命令优先窗口：用户刚点的档位不能被同设备的自动规则/锁定事件立刻改回去
+        val nowMs = System.currentTimeMillis()
+        if (devId == lastManualDevId && nowMs - lastManualAt in 0 until MANUAL_PRIORITY_MS) {
+            HookLog.d(
+                id,
+                "手动命令优先窗口内（${nowMs - lastManualAt}ms），忽略设备事件重判（$reason）"
+            )
+            return
+        }
         // 上报当前设备给模块 UI（设置页据此列出并高亮），失败不影响切换
         reportDevice(context, devId)
 
@@ -517,7 +541,8 @@ class EffectSwitchEngine : EffectRule {
         reason: String,
         devId: String,
         lockValue: String?,
-        allowSpatialRetry: Boolean = true
+        allowSpatialRetry: Boolean = true,
+        verifyRetry: Boolean = false
     ) {
         try {
             // 切杜比前先把沉浸声打开：部分版本会校验 spatial_audio_switch 已开才接受 dolby。
@@ -572,9 +597,59 @@ class EffectSwitchEngine : EffectRule {
             // 档位已真正生效 —— 上报给模块进程，UI 高亮同步
             reportEffect(value)
             handleSpatial(context, value, reason)
-            HookLog.i("Cal", "$value（engine:$reason, accepted=$accepted）")
+            HookLog.i(
+                "Cal",
+                "$value（engine:$reason, accepted=$accepted${if (verifyRetry) ", verify-retry" else ""}）"
+            )
+            // 回读校验：一次性修正（verifyRetry 时不再嵌套校验，避免循环）
+            if (!verifyRetry) {
+                main.postDelayed(
+                    { verifyApplied(context, p, value, reason, devId) },
+                    VERIFY_DELAY_MS
+                )
+            }
         } catch (t: Throwable) {
             onApplyFailure(context, p, value, reason, devId, t)
+        }
+    }
+
+    /**
+     * 执行后回读校验（P1）：300ms 后读回偏好控件真实值。
+     *
+     * 目标应用可能在 `onPreferenceChange` 后异步回写/回滚（例如条件不满足时改回 misound），
+     * 仅凭 `accepted=true` 无法保证控件状态与内部状态一致。
+     *  - 回读一致：确认，无操作
+     *  - 回读不一致：按真实值上报 UI，并重试一次目标（不再嵌套校验）
+     *  - 控件没有 getValue / 已被新状态覆盖：跳过，不误判
+     */
+    private fun verifyApplied(
+        context: Context,
+        p: Any,
+        value: String,
+        reason: String,
+        devId: String
+    ) {
+        if (appliedDevice != devId || appliedValue != value) {
+            HookLog.d(id, "回读跳过：目标已被新状态覆盖（$reason）")
+            return
+        }
+        val actual = runCatching { HookDsl.callMethod(p, "getValue") }.getOrNull() as? String
+        if (actual == null) {
+            HookLog.d(id, "回读不可用（控件无 getValue），跳过校验（$reason）")
+            return
+        }
+        if (actual == value) {
+            HookLog.d(id, "回读确认 $value（$reason）")
+            return
+        }
+        HookLog.w(id, "回读不一致：期望 $value，实际 $actual，重试一次并按实际值上报（$reason）")
+        if (actual in Config.EFFECT_VALUES) reportEffect(actual)
+        val l = listener
+        if (l != null) {
+            execute(
+                context, p, l, value, "$reason|verify", devId, appliedLock,
+                allowSpatialRetry = true, verifyRetry = true
+            )
         }
     }
 
@@ -742,6 +817,10 @@ class EffectSwitchEngine : EffectRule {
                         LockState.Unknown -> appliedLock
                         LockState.None -> null
                     }
+                    // 新命令覆盖旧排队：取消之前自动目标的重试，避免随后反扑手动结果
+                    clearDesired()
+                    lastManualAt = System.currentTimeMillis()
+                    lastManualDevId = devId
                     apply(ctx, value, "manual", devId, lockValue)
                     return
                 }

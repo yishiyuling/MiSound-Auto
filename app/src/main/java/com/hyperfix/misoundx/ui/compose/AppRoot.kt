@@ -169,12 +169,20 @@ fun AppRoot(activity: ComponentActivity, state: AppState) {
             onDispose { LogRepo.removeListener(listener) }
         }
 
-        // 命令下发后的「已下发」短暂态
-        LaunchedEffect(state.pending) {
-            if (state.pending != null) {
-                delay(UiMetrics.FLASH_LOADING_MS)
-                state.clearPending()
+        // 命令回执：实际档位到达即解锁按钮；超时兜底，避免按钮永久禁用
+        LaunchedEffect(state.pending, state.effect, state.spatial) {
+            val payload = state.pending ?: return@LaunchedEffect
+            val reached = when (payload) {
+                "spatial:on" -> state.spatial == true
+                "spatial:off" -> state.spatial == false
+                else -> state.effect == payload
             }
+            if (reached) {
+                state.clearPending()
+                return@LaunchedEffect
+            }
+            delay(UiMetrics.PENDING_TIMEOUT_MS)
+            if (state.pending == payload) state.clearPending()
         }
     }
 }

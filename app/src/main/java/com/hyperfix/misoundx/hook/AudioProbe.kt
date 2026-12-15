@@ -1,8 +1,10 @@
 package com.hyperfix.misoundx.hook
 
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import com.hyperfix.misoundx.core.HookLog
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 输出设备探测（公开 API）。
@@ -60,21 +62,56 @@ object AudioProbe {
      *
      * 只用第一个匹配的设备做标识（A2DP 优先于 SCO），避免多设备歧义。
      */
+    /**
+     * 蓝牙设备 MAC↔名称缓存。
+     *
+     * 无 BLUETOOTH_CONNECT 权限、或系统刷新间隙 `getAddress()` 暂时拿不到时，
+     * 用曾见过的映射维持同一个 `bt:<MAC>` 标识，避免设备标识漂移导致锁定键失效。
+     */
+    private val btAddrByName = ConcurrentHashMap<String, String>()
+    private val btNameByAddr = ConcurrentHashMap<String, String>()
+
+    private const val ZERO_ADDR = "00:00:00:00:00:00"
+
+    /** 单台蓝牙设备的稳定标识：MAC 优先，其次缓存/名称回退，最后类型兜底 */
+    private fun btDeviceId(d: AudioDeviceInfo): String {
+        val addr = runCatching { d.address }.getOrNull()
+            ?.takeIf { it.isNotBlank() && it != ZERO_ADDR }
+        val name = runCatching { d.productName?.toString() }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
+        if (addr != null) {
+            if (name != null) {
+                btAddrByName[name] = addr
+                btNameByAddr[addr] = name
+            }
+            return "bt:$addr"
+        }
+        if (name != null) {
+            // 本次读不到 MAC：同名设备曾见过就用缓存的 MAC，标识不漂
+            btAddrByName[name]?.let { return "bt:$it" }
+            return "bt:$name"
+        }
+        return "bt:type${d.type}"
+    }
+
     fun deviceId(context: Context): String = runCatching {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             ?: return "none"
         val devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+        // 多台蓝牙并存时：A2DP 优先，其次按标识字典序，
+        // 不依赖系统列表顺序，避免同一批设备两次读取顺序不同导致标识抖动
         val bt = devices.filter { it.type in BLUETOOTH_TYPES }
-            .sortedByDescending { it.type == TYPE_BLUETOOTH_A2DP }
+            .map { it.type to btDeviceId(it) }
+            .sortedWith(
+                compareByDescending<Pair<Int, String>> { it.first == TYPE_BLUETOOTH_A2DP }
+                    .thenBy { it.second }
+            )
             .firstOrNull()
-        if (bt != null) {
-            val addr = runCatching { bt.address }.getOrNull()?.takeIf { it.isNotBlank() && it != "00:00:00:00:00:00" }
-            val name = runCatching { bt.productName.toString() }.getOrNull()?.takeIf { it.isNotBlank() }
-            return "bt:" + (addr ?: name ?: bt.type.toString())
-        }
+        if (bt != null) return bt.second
         val wire = devices.firstOrNull { it.type in WIRED_TYPES }
         if (wire != null) {
-            val name = runCatching { wire.productName.toString() }.getOrNull()?.takeIf { it.isNotBlank() }
+            val name = runCatching { wire.productName?.toString() }.getOrNull()
+                ?.takeIf { it.isNotBlank() }
             return "wire:" + (name ?: wire.type.toString())
         }
         if (devices.any { it.type == TYPE_SPEAKER || it.type == TYPE_EARPIECE }) return "speaker"
