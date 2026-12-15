@@ -2,6 +2,20 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.32.0（versionCode 37）
+
+切换链路 P2（持久化 / 异常处理 / 能力探测 / 拒绝冷却）：
+
+- `applied*` 持久化：成功时写 `misoundx_state`（新增 `last_applied_lock`），`attach` 时恢复；
+  进程重建后设备与锁定未变则不再重复切换
+- 异常处理扩展：`not attached` / `has been destroyed` 按消息判定（不限异常类型）；
+  `onApplyFailure` / `onApplyRejected` 清空内存与持久化状态，并回读控件真实值上报
+- 档位能力探测：捕获偏好时从 `ListPreference.getEntryValues()` 读取合法值集合；
+  `apply` 遇到不在集合内的档位回退小米音效（若可用），否则跳过并记 W
+- 被拒冷却：`onApplyRejected` 记录 30 秒冷却，poll 兜底补执行在冷却期内不重试；
+  新设备事件或手动命令立即清除冷却
+- 版本 0.31.0(36) → 0.32.0(37)
+
 ## v0.31.0（versionCode 36）
 
 切换链路 P1 优化（偶发不生效的余项）：

@@ -54,6 +54,9 @@ class EffectSwitchEngine : EffectRule {
         const val KEY_LAST_USER_DEVICE = "last_user_device"
         const val KEY_LAST_APPLIED = "last_applied"
         const val KEY_LAST_APPLIED_DEVICE = "last_applied_device"
+
+        /** 上次成功应用时读取到的锁定值（空串 = 无锁定），用于进程重建后恢复判断 */
+        const val KEY_LAST_APPLIED_LOCK = "last_applied_lock"
         const val KEY_SPATIAL_FORCED = "spatial_forced"
 
         const val CMD_POLL_MS = 2000L
@@ -78,6 +81,12 @@ class EffectSwitchEngine : EffectRule {
 
         /** 执行后回读校验延迟：应用内部可能异步回写/回滚，等一拍再读 */
         const val VERIFY_DELAY_MS = 300L
+
+        /**
+         * 被应用明确拒绝后的重试冷却：
+         * 退避用尽转"等待入口"后，2 秒轮询不会每拍都去撞同一个必然被拒的目标。
+         */
+        const val REJECT_BACKOFF_MS = 30_000L
 
         const val VALUE_NONE = "none"
         const val DEV_NONE = "none"
@@ -179,6 +188,17 @@ class EffectSwitchEngine : EffectRule {
     @Volatile
     private var lastManualDevId = ""
 
+    /** 被拒后冷却截止时间（毫秒时间戳）；poll 的兜底补执行在此之前不触发 */
+    @Volatile
+    private var rejectedBackoffUntil = 0L
+
+    /**
+     * 目标应用 `effect_selection` 的合法取值集合（从 ListPreference.getEntryValues 探测）。
+     * null = 尚未探测到，此时不做任何限制。
+     */
+    @Volatile
+    private var allowedValues: Set<String>? = null
+
     /**
      * 设备锁定配置的三态读取结果。
      *
@@ -220,7 +240,14 @@ class EffectSwitchEngine : EffectRule {
         if (key != Config.EFFECT_KEY) return
 
         val firstCapture = pref == null || listener == null
-        if (preference != null) pref = preference
+        if (preference != null) {
+            if (pref != null && pref !== preference) {
+                // 偏好对象被替换（Fragment 重建）：重新探测合法值集合
+                allowedValues = null
+            }
+            pref = preference
+            probeAllowedValues(preference)
+        }
         if (changeListener != null) listener = changeListener
 
         if (firstCapture && pref != null && listener != null) {
@@ -241,6 +268,26 @@ class EffectSwitchEngine : EffectRule {
         // 用户在「音质音效」里手动切了档位 —— 立即上报，UI 高亮才能跟着变
         reportEffect(value)
         rememberUserChoice(value)
+    }
+
+    /**
+     * 探测目标应用档位选择的合法取值集合（P2）。
+     *
+     * 部分 HyperOS 版本 / 机型对 `effect_selection` 只接受部分值（例如不含 dolby），
+     * 写入不支持的值会被拒或回退 misound。这里从 `ListPreference.getEntryValues()`
+     * 读取一次并缓存；拿不到就不限制（allowedValues 保持 null）。
+     */
+    private fun probeAllowedValues(preference: Any) {
+        if (allowedValues != null) return
+        runCatching {
+            val raw = HookDsl.callMethod(preference, "getEntryValues")
+            val arr = raw as? Array<*> ?: return
+            val values = arr.mapNotNull { it?.toString() }.toSet()
+            if (values.isNotEmpty()) {
+                allowedValues = values
+                HookLog.i(id, "档位合法值探测：$values")
+            }
+        }
     }
 
     /**
@@ -271,6 +318,7 @@ class EffectSwitchEngine : EffectRule {
         if (pref === preference) {
             pref = null
             listener = null
+            allowedValues = null
             HookLog.d(id, "档位偏好已从界面移除，清理引用")
         }
     }
@@ -318,6 +366,7 @@ class EffectSwitchEngine : EffectRule {
     fun attach(context: Context) {
         if (attached) return
         attached = true
+        restoreApplied(context)
         runCatching { registerReceiver(context) }
             .onFailure { HookLog.w(id, "注册设备广播失败：${it.javaClass.simpleName}") }
         main.postDelayed(cmdPoll, CMD_POLL_MS)
@@ -385,6 +434,8 @@ class EffectSwitchEngine : EffectRule {
             HookLog.d(id, "模块总开关已关闭（$reason）")
             return
         }
+        // 新的设备事件：清除被拒冷却，允许重新尝试
+        rejectedBackoffUntil = 0L
         // 手动命令优先窗口：用户刚点的档位不能被同设备的自动规则/锁定事件立刻改回去
         val nowMs = System.currentTimeMillis()
         if (devId == lastManualDevId && nowMs - lastManualAt in 0 until MANUAL_PRIORITY_MS) {
@@ -513,8 +564,22 @@ class EffectSwitchEngine : EffectRule {
         devId: String,
         lockValue: String?
     ) {
-        if (value !in Config.EFFECT_VALUES) {
-            HookLog.w(id, "拒绝切换：$value 不是合法档位（$reason）")
+        // 能力探测（P2）：目标应用不接受该档位时回退到小米音效（若可用），避免反复被拒
+        val allowed = allowedValues
+        val actual: String = if (allowed != null && value !in allowed) {
+            val fallback = if (Config.EFFECT_MISOUND in allowed) Config.EFFECT_MISOUND else null
+            HookLog.w(
+                id,
+                "档位 $value 不在目标应用合法值集合 $allowed 中，" +
+                    (if (fallback != null) "回退 $fallback" else "跳过") + "（$reason）"
+            )
+            if (fallback == null) return
+            fallback
+        } else {
+            value
+        }
+        if (actual !in Config.EFFECT_VALUES) {
+            HookLog.w(id, "拒绝切换：$actual 不是合法档位（$reason）")
             return
         }
         val p = pref
@@ -523,14 +588,14 @@ class EffectSwitchEngine : EffectRule {
             HookLog.w(
                 id,
                 "切换入口未就绪（pref=${p != null}, listener=${l != null}），" +
-                    "目标 $value 已排队，捕获后自动执行（$reason）"
+                    "目标 $actual 已排队，捕获后自动执行（$reason）"
             )
             // 关键：不丢弃目标，进队列等重试
-            enqueue(value, reason)
+            enqueue(actual, reason)
             scheduleRetry(reason)
             return
         }
-        main.post { execute(context, p, l, value, reason, devId, lockValue) }
+        main.post { execute(context, p, l, actual, reason, devId, lockValue) }
     }
 
     private fun execute(
@@ -579,7 +644,7 @@ class EffectSwitchEngine : EffectRule {
                     return
                 }
                 HookLog.w(id, "目标应用拒绝了 $value（$reason），不记为已生效，进入重试")
-                onApplyRejected(value, reason)
+                onApplyRejected(context, p, value, reason)
                 return
             }
 
@@ -589,10 +654,7 @@ class EffectSwitchEngine : EffectRule {
             lastSwitchAt = System.currentTimeMillis()
             clearDesired()
 
-            state(context).edit()
-                .putString(KEY_LAST_APPLIED, value)
-                .putString(KEY_LAST_APPLIED_DEVICE, devId)
-                .apply()
+            persistApplied(context)
 
             // 档位已真正生效 —— 上报给模块进程，UI 高亮同步
             reportEffect(value)
@@ -659,12 +721,24 @@ class EffectSwitchEngine : EffectRule {
      * 不能当成功：不改控件、不上报、不推进 applied；目标进队列等重试。
      * 与异常失败保持一致，保留 `appliedDevice` 为空，避免后续事件被误判成"设备未变"。
      */
-    private fun onApplyRejected(value: String, reason: String) {
+    private fun onApplyRejected(context: Context, p: Any, value: String, reason: String) {
         appliedDevice = ""
         appliedValue = null
         appliedLock = null
+        persistApplied(context)
+        // 拒绝后回读真实值上报，避免 UI 停在目标值上
+        reportActualValue(p)
+        rejectedBackoffUntil = System.currentTimeMillis() + REJECT_BACKOFF_MS
         enqueue(value, reason)
         scheduleRetry(reason)
+    }
+
+    /** 回读控件当前值并上报（失败静默）；用于失败/拒绝路径同步 UI 与真实状态 */
+    private fun reportActualValue(p: Any) {
+        runCatching {
+            val actual = HookDsl.callMethod(p, "getValue") as? String
+            if (actual != null && actual in Config.EFFECT_VALUES) reportEffect(actual)
+        }
     }
 
     /**
@@ -682,21 +756,26 @@ class EffectSwitchEngine : EffectRule {
         t: Throwable
     ) {
         val cause = t.cause ?: t
-        val detached = cause is IllegalStateException &&
-            cause.message?.contains("not attached", ignoreCase = true) == true
+        val msg = cause.message.orEmpty()
+        // Fragment/Activity 已销毁的特征：不限异常类型，按消息判定（不同 ROM 抛的类型不同）
+        val detached = msg.contains("not attached", ignoreCase = true) ||
+            msg.contains("has been destroyed", ignoreCase = true)
 
-        HookLog.e(id, "切换失败（$reason）：${cause.javaClass.simpleName}: ${cause.message}")
+        HookLog.e(id, "切换失败（$reason）：${cause.javaClass.simpleName}: $msg")
 
         if (detached && pref === p) {
             pref = null
             listener = null
+            allowedValues = null
             HookLog.w(id, "切换入口已失效（Fragment 已销毁），清理后等待重新捕获")
         }
 
-        // 失败不算"已应用"：清掉状态，保留目标进队列
+        // 失败不算"已应用"：清掉内存与持久化状态，回读真实值，保留目标进队列
         appliedDevice = ""
         appliedValue = null
         appliedLock = null
+        persistApplied(context)
+        reportActualValue(p)
         enqueue(value, reason)
         scheduleRetry(reason)
     }
@@ -819,6 +898,7 @@ class EffectSwitchEngine : EffectRule {
                     }
                     // 新命令覆盖旧排队：取消之前自动目标的重试，避免随后反扑手动结果
                     clearDesired()
+                    rejectedBackoffUntil = 0L
                     lastManualAt = System.currentTimeMillis()
                     lastManualDevId = devId
                     apply(ctx, value, "manual", devId, lockValue)
@@ -839,7 +919,9 @@ class EffectSwitchEngine : EffectRule {
 
         // 兜底补执行：重试上限用尽后目标会转入"等待入口"（retryTask 为 null），
         // 一旦用户打开过「音质音效」页（pref 重新捕获），这里 2 秒内就会补上。
-        if (desiredValue != null && retryTask == null && pref != null && listener != null) {
+        if (desiredValue != null && retryTask == null && pref != null && listener != null &&
+            System.currentTimeMillis() >= rejectedBackoffUntil
+        ) {
             flushDesired("poll")
         }
     }
@@ -931,6 +1013,40 @@ class EffectSwitchEngine : EffectRule {
 
     private fun state(context: Context) =
         context.getSharedPreferences(STATE_FILE, Context.MODE_PRIVATE)
+
+    /**
+     * 恢复上次成功应用的状态（P2，进程重建后不重复切）。
+     *
+     * `applied*` 只存内存时，目标进程重启后首次评估会认为"设备变了"，
+     * 再按锁定/规则切一次（多一次写、可能闪一下）。持久化后若设备与锁定都没变，
+     * 评估直接判定"保持"。
+     */
+    private fun restoreApplied(context: Context) {
+        val sp = state(context)
+        val dev = sp.getString(KEY_LAST_APPLIED_DEVICE, "") ?: ""
+        val value = sp.getString(KEY_LAST_APPLIED, null)?.takeIf { it in Config.EFFECT_VALUES }
+        val lock = sp.getString(KEY_LAST_APPLIED_LOCK, "")?.takeIf { it.isNotEmpty() }
+        appliedDevice = dev
+        appliedValue = value
+        appliedLock = lock
+        if (dev.isNotEmpty() || value != null) {
+            HookLog.i(
+                id,
+                "恢复上次应用状态：device=$dev value=${value ?: "-"} lock=${lock ?: "-"}"
+            )
+        }
+    }
+
+    /** 持久化当前 applied 状态（空值也写，保证与内存一致） */
+    private fun persistApplied(context: Context) {
+        runCatching {
+            state(context).edit()
+                .putString(KEY_LAST_APPLIED, appliedValue ?: "")
+                .putString(KEY_LAST_APPLIED_DEVICE, appliedDevice)
+                .putString(KEY_LAST_APPLIED_LOCK, appliedLock ?: "")
+                .apply()
+        }
+    }
 
     private fun lastUserEffect(context: Context): String? {
         val v = state(context).getString(KEY_LAST_USER, null) ?: return null
