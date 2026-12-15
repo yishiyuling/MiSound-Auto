@@ -6,13 +6,14 @@
 
 检查项：
     1. 必备文件齐全
-    2. 版本号四处一致（Config.kt / build_apk.sh / app/build.gradle.kts / README.md）
+    2. 版本号一致（Config.kt / app/build.gradle.kts / README.md）
     3. 跨进程数据契约无丢失
     4. 资源引用完整（@string/@drawable/@color/@dimen/@style/@array/@mipmap、R.id）
     5. layout 与 layout-sw600dp 的 View ID 集合一致
     6. 自定义壁纸相关残留为 0
     7. Kotlin 注释中无会导致 unclosed comment 的 /* 路径通配
     8. 仓库中不含构建产物
+    9. 切换链路关键不变量（P0-P3）仍在
 """
 
 from __future__ import annotations
@@ -65,7 +66,6 @@ check("1. 必备文件齐全", not missing, f"缺失: {', '.join(missing)}" if m
 
 # ---------------------------------------------------------------- 2. 版本号一致
 config_text = read(JAVA / "com/hyperfix/misoundx/Config.kt")
-script_text = read(ROOT / "tools" / "build_apk.sh")
 gradle_text = read(ROOT / "app" / "build.gradle.kts")
 readme_text = read(ROOT / "README.md")
 
@@ -75,19 +75,18 @@ def grab(pattern: str, text: str) -> str:
     return m.group(1) if m else "<未找到>"
 
 
+# 注：tools/build_apk.sh 是 View 时代遗留脚本，已不参与构建，不再校验其版本
 versions = {
     "Config.kt": grab(r'const val VERSION = "([^"]+)"', config_text),
-    "build_apk.sh": grab(r'VERSION_NAME="([^"]+)"', script_text),
     "app/build.gradle.kts": grab(r'versionName = "([^"]+)"', gradle_text),
     "README.md": grab(r'当前版本：\*\*v([0-9.]+)\*\*', readme_text),
 }
-check("2a. versionName 四处一致", len(set(versions.values())) == 1, str(versions))
+check("2a. versionName 三处一致", len(set(versions.values())) == 1, str(versions))
 
 codes = {
-    "build_apk.sh": grab(r'VERSION_CODE=(\d+)', script_text),
     "app/build.gradle.kts": grab(r'versionCode = (\d+)', gradle_text),
 }
-check("2b. versionCode 两处一致", len(set(codes.values())) == 1, str(codes))
+check("2b. versionCode 有效", codes["app/build.gradle.kts"].isdigit(), str(codes))
 
 # ---------------------------------------------------------------- 3. 数据契约
 contracts = read(ROOT / "tests" / "contracts.txt")
@@ -199,11 +198,41 @@ for pattern in ("**/*.class", "**/*.apk", "**/*.dex", "**/res.zip", "**/*.pyc"):
         if not p.is_file():
             continue
         rel = p.relative_to(ROOT)
-        if rel.parts and rel.parts[0] in OUTPUT_DIRS:
+        # 任一路径段是构建输出目录都跳过（含 Gradle 的 app/build 布局）
+        if any(part in OUTPUT_DIRS for part in rel.parts[:-1]):
             continue
         artifacts.append(str(rel))
 check("8. 源码区无构建产物", not artifacts,
       f"{len(artifacts)} 个: {', '.join(artifacts[:10])}" if artifacts else "0 个")
+
+# ---------------------------------------------------------------- 9. 切换链路不变量（P0-P3）
+engine_text = read(JAVA / "com/hyperfix/misoundx/hook/EffectSwitchEngine.kt")
+hook_text = read(JAVA / "com/hyperfix/misoundx/hook/PreferenceChangeHook.kt")
+ipc_text = read(JAVA / "com/hyperfix/misoundx/core/Ipc.kt")
+audio_text = read(JAVA / "com/hyperfix/misoundx/hook/AudioProbe.kt")
+metrics_text = read(JAVA / "com/hyperfix/misoundx/ui/UiMetrics.kt")
+
+invariants = {
+    "P0-1 被拒不当成功": "onApplyRejected" in engine_text,
+    "P0-2 先开沉浸声再切杜比": "openSpatialBeforeDolby" in engine_text,
+    "P0-3 自触发来源隔离": "isSelfCall" in engine_text and "isSelfCall" in hook_text,
+    "P0-4 设备锁定三态": "lockedState" in engine_text and "PrefLookup" in ipc_text,
+    "P1-1 手动命令优先窗口": "MANUAL_PRIORITY_MS" in engine_text,
+    "P1-2 执行后回读校验": "verifyApplied" in engine_text,
+    "P1-3 命令回执与按钮禁用": "PENDING_TIMEOUT_MS" in metrics_text,
+    "P1-4 deviceId 缓存稳定化": "btAddrByName" in audio_text,
+    "P2-1 applied 持久化": "restoreApplied" in engine_text and "persistApplied" in engine_text,
+    "P2-2 异常判定与失败回读": "reportActualValue" in engine_text,
+    "P2-3 档位合法值探测": "probeAllowedValues" in engine_text,
+    "P2-4 被拒冷却": "rejectedBackoffUntil" in engine_text,
+    "P3-1 命令游标持久化": "KEY_LAST_CMD" in engine_text,
+    "P3-2 记忆静默窗口": "justAppliedUntil" in engine_text,
+    "P3-3 恢复后首次校验": "verifyRestored" in engine_text,
+}
+missing_inv = [k for k, ok in invariants.items() if not ok]
+check("9. 切换链路不变量（P0-P3）", not missing_inv,
+      f"缺失 {len(missing_inv)}: {', '.join(missing_inv)}" if missing_inv
+      else f"{len(invariants)} 项全在")
 
 # ---------------------------------------------------------------- 输出
 print("=" * 72)

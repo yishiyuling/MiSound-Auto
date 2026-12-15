@@ -2,6 +2,21 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.33.0（versionCode 38）
+
+切换链路 P3（收尾与质量保障）：
+
+- 命令游标持久化：`last_cmd` 写入 `misoundx_state`，`restoreApplied` 时恢复；
+  进程重建后不再重放上次已消费的手动命令（新命令 raw 不同仍会执行）
+- 记忆静默窗口：`execute` 成功后 1 秒内，`onPreferenceTouched` 只上报真实值、
+  不写 `last_user_effect` —— 应用在 listener 返回后异步回写 misound 不再污染记忆
+- 恢复后首次回读校验：入口重新捕获时 300ms 回读控件，记录值与实际不一致则按记录目标
+  重切一次（`restore-verify`，不嵌套校验；设备已变则跳过）
+- 静态校验脚本修正：版本检查去掉已废弃的 `build_apk.sh`；构建产物检查排除
+  Gradle 的 `app/build`；新增第 9 项「切换链路不变量（P0-P3）」15 条
+- 新增 [docs/10](docs/10-切换链路稳定性修复.md) 汇总 P0–P3 根因、修复与验证
+- 版本 0.32.0(37) → 0.33.0(38)
+
 ## v0.32.0（versionCode 37）
 
 切换链路 P2（持久化 / 异常处理 / 能力探测 / 拒绝冷却）：

@@ -57,6 +57,15 @@ class EffectSwitchEngine : EffectRule {
 
         /** 上次成功应用时读取到的锁定值（空串 = 无锁定），用于进程重建后恢复判断 */
         const val KEY_LAST_APPLIED_LOCK = "last_applied_lock"
+
+        /** 已消费的 `cmd_effect` 原始值（含时间戳），避免进程重建后重放旧命令 */
+        const val KEY_LAST_CMD = "last_cmd"
+
+        /**
+         * 执行成功后的记忆静默窗口：应用可能在自己的 listener 返回后异步回写档位
+         * （常见是回滚成 misound），这段窗口内收到的档位变化只上报真实值、不写用户记忆。
+         */
+        const val APPLY_QUIET_MS = 1_000L
         const val KEY_SPATIAL_FORCED = "spatial_forced"
 
         const val CMD_POLL_MS = 2000L
@@ -199,6 +208,10 @@ class EffectSwitchEngine : EffectRule {
     @Volatile
     private var allowedValues: Set<String>? = null
 
+    /** 记忆静默窗口截止时间（毫秒时间戳）：窗口内不写 `last_user_effect` */
+    @Volatile
+    private var justAppliedUntil = 0L
+
     /**
      * 设备锁定配置的三态读取结果。
      *
@@ -253,6 +266,8 @@ class EffectSwitchEngine : EffectRule {
         if (firstCapture && pref != null && listener != null) {
             HookLog.i(id, "切换入口已就绪，补执行排队目标")
             main.post { flushDesired("capture") }
+            // P3：恢复 applied 状态后的首次回读（应用可能把档位重置，需要按记录重切）
+            scheduleRestoreVerify("capture")
         }
 
         // 只认三种合法档位；`true/false` 这类值一律丢弃（防御旧版脏数据）
@@ -262,6 +277,13 @@ class EffectSwitchEngine : EffectRule {
         }
         if (value !in Config.EFFECT_VALUES) {
             HookLog.w(id, "非档位取值，忽略：$value")
+            return
+        }
+
+        // P3：刚执行完切换后的静默窗口内，应用异步回写只上报真实值，不写用户记忆
+        if (System.currentTimeMillis() < justAppliedUntil) {
+            HookLog.d(id, "刚执行切换（静默窗口内），上报真实值但不写用户记忆：$value")
+            reportEffect(value)
             return
         }
 
@@ -310,6 +332,41 @@ class EffectSwitchEngine : EffectRule {
             .putString(KEY_LAST_USER_DEVICE, cls)
             .apply()
         HookLog.d(id, "记住用户档位=$value（设备=$cls）")
+    }
+
+    /** P3：调度恢复后的首次回读校验 */
+    private fun scheduleRestoreVerify(reason: String) {
+        if (appliedValue == null || appliedDevice.isEmpty()) return
+        val p = pref ?: return
+        main.postDelayed({ verifyRestored(p, reason) }, VERIFY_DELAY_MS)
+    }
+
+    /**
+     * P3：恢复 applied 状态后的首次回读校验。
+     *
+     * 进程重启后 `restoreApplied` 会认为"已应用"；但如果目标应用把自己的档位重置了
+     * （例如数据清理后重建默认值），仅靠 evaluate 的"保持"判断不会纠正。
+     * 这里回读控件真实值：不一致则按记录的目标重切一次（verifyRetry 不嵌套校验）。
+     */
+    private fun verifyRestored(p: Any, reason: String) {
+        val expected = appliedValue ?: return
+        if (desiredValue != null) return  // 有排队目标时交给 flushDesired
+        val actual = runCatching { HookDsl.callMethod(p, "getValue") }.getOrNull() as? String
+        if (actual == null) return
+        if (actual == expected) {
+            HookLog.d(id, "恢复校验一致：$expected（$reason）")
+            return
+        }
+        val ctx = HookEnv.context() ?: return
+        // 设备已变：交给正常评估，不按旧记录重切
+        if (AudioProbe.deviceId(ctx) != appliedDevice) return
+        HookLog.w(id, "恢复校验不一致：记录 $expected，实际 $actual，按记录重切（$reason）")
+        reportEffect(actual)
+        val l = listener ?: return
+        execute(
+            ctx, p, l, expected, "restore-verify", appliedDevice, appliedLock,
+            allowSpatialRetry = true, verifyRetry = true
+        )
     }
 
     /** 档位偏好从界面移除 —— 由 PreferenceChangeHook 的 onDetachedFromHierarchy 调用 */
@@ -652,6 +709,8 @@ class EffectSwitchEngine : EffectRule {
             appliedValue = value
             appliedLock = lockValue
             lastSwitchAt = System.currentTimeMillis()
+            // P3：静默窗口内应用异步回写不写用户记忆（只上报真实值）
+            justAppliedUntil = lastSwitchAt + APPLY_QUIET_MS
             clearDesired()
 
             persistApplied(context)
@@ -884,6 +943,8 @@ class EffectSwitchEngine : EffectRule {
         val raw = RemotePrefs.string(ctx, "cmd_effect", "")
         if (raw.isNotEmpty() && raw != lastCmd) {
             lastCmd = raw
+            // 持久化游标：进程重建后不再重放这条旧命令（新命令的 raw 不同，仍会执行）
+            runCatching { state(ctx).edit().putString(KEY_LAST_CMD, raw).apply() }
             val value = raw.substringBefore('@')
             if (!value.startsWith("spatial:")) {
                 if (value in Config.EFFECT_VALUES) {
@@ -1029,6 +1090,8 @@ class EffectSwitchEngine : EffectRule {
         appliedDevice = dev
         appliedValue = value
         appliedLock = lock
+        // 命令游标一并恢复：不重放上次已消费的手动命令（进程重建后尤其重要）
+        lastCmd = sp.getString(KEY_LAST_CMD, "") ?: ""
         if (dev.isNotEmpty() || value != null) {
             HookLog.i(
                 id,
