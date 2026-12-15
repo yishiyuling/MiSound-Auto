@@ -104,31 +104,7 @@ object LogRepo {
         notifyListeners()
     }
 
-    /**
-     * 模块 UI 进程写 D 级日志的**唯一入口**。
-     *
-     * 【v0.17.2 —— 真机截图定位到的漏网之鱼】
-     * Hook 侧的 D 级闸门（[HookLog.d] → LiveConfig.detailAllowed）只管目标应用进程；
-     * 模块 UI 自己的调试行（如「按钮恢复（700ms）」）以前直接调 [append] 写 "D"，
-     * 完全绕过那道闸门 —— 所以关掉详细日志后，点一次按钮照样冒出一条 D/UI。
-     *
-     * 现在所有模块侧 D 行统一走这里，开关关闭时直接丢弃；
-     * I/W/E 等必要日志不受影响，仍由 [LogRepo.append] / [HookLog.i] 正常写入。
-     */
-    fun d(context: Context, tag: String, msg: String) {
-        if (!Prefs.isDiagnosticEnabled(context)) return
-        append(LogEntry(System.currentTimeMillis(), "D", tag, msg, "module"))
-    }
-
     fun snapshot(): List<LogEntry> = synchronized(lock) { lines.toList() }
-
-    fun clear() {
-        synchronized(lock) {
-            lines.clear()
-            runCatching { file?.delete() }
-        }
-        notifyListeners()
-    }
 
     fun heartbeat(payload: String, proc: String = "") {
         lastBeatAt = System.currentTimeMillis()

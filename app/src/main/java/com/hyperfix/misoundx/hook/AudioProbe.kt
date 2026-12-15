@@ -69,7 +69,6 @@ object AudioProbe {
      * 用曾见过的映射维持同一个 `bt:<MAC>` 标识，避免设备标识漂移导致锁定键失效。
      */
     private val btAddrByName = ConcurrentHashMap<String, String>()
-    private val btNameByAddr = ConcurrentHashMap<String, String>()
 
     private const val ZERO_ADDR = "00:00:00:00:00:00"
 
@@ -82,7 +81,6 @@ object AudioProbe {
         if (addr != null) {
             if (name != null) {
                 btAddrByName[name] = addr
-                btNameByAddr[addr] = name
             }
             return "bt:$addr"
         }

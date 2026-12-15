@@ -6,7 +6,6 @@
 pref_file=hyperfix_prefs
 pref_enabled=enabled
 pref_diagnostic=diagnostic_logging
-pref_restore=restore_on_disconnect
 pref_ipc_token=ipc_token
 
 # IPC

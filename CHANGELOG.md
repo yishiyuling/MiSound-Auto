@@ -2,6 +2,31 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.35.0（versionCode 40）
+
+功能盘点后的代码清理与设置页补全：
+
+- 入口去重：`ModuleEntry` 删除重复的 `prefHook` / `engine` 装载两行
+- 死代码清理：
+  - `UiMetrics` 仅保留 Compose 版常量（移除 View 时代按压/光效/玻璃/采样参数与重复的 `MAX_LOG_LINES`）
+  - `UiState` 仅保留 `StatusUiState`（删除 `topStatusText` 与三个未用状态类）
+  - `HookDsl` 删除未调用的 `callStaticMethod` / `setObjectField` / `debugProtect`
+  - `AudioProbe` 删除只写不读的 `btNameByAddr`
+  - `Config` 删除未启用的 `REFRESH_ACTION`、`NONE_TOKENS`
+  - 删除 `isRestoreEnabled`（Prefs/RemotePrefs）与 `restore_on_disconnect` 契约
+  - `Ipc.readPrefString` 删除，`RemotePrefs.string(ctx)` 改走三态 `lookupPrefString`
+  - 删除无调用的 `LogRepo.d()` / `LogRepo.clear()`
+- 常量与公共片段收敛：
+  - `PrefKeys` 新增 `CMD_SLOT` / `RULE_AUTO` / `HIGH_REFRESH`；`Config` 新增 `CMD_SPATIAL_ON/OFF`
+  - 引擎抽取 `lockValueOf` / `readControlValue`；`VALUE_NONE` 改用 `Config.EFFECT_NONE`；`DEV_NONE` 更名 `DEV_ID_NONE`
+  - Compose 抽取 `ui/compose/Components.kt`（SectionCard / SectionHeader / SelectButton）
+  - `AppState` 抽取 `copyText`；`refresh` 不再重复 `buildStatus`；状态卡 `enabled` 单一来源 `switchEnabled`
+- 设置页补回迁移时遗漏的两项：
+  - 「详细日志」开关（写 `diagnostic_logging`），副标题回显 Hook 侧实际值（`LogRepo.hookDiag`）
+  - 「优先高刷新率」开关（写 `high_refresh`）
+  - 详细日志默认值统一为关闭（`Prefs` / `RemotePrefs`），与 Hook 侧 fail-closed 语义一致
+- 版本 0.34.0(39) → 0.35.0(40)
+
 ## v0.34.0（versionCode 39）
 
 切换链路 P4（收尾与门禁）：

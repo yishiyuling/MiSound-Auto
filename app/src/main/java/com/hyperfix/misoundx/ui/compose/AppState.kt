@@ -87,6 +87,16 @@ class AppState(private val activity: ComponentActivity) {
     var switchSpatialRestore by mutableStateOf(true)
         private set
 
+    var switchDiagnostic by mutableStateOf(true)
+        private set
+
+    var switchHz by mutableStateOf(true)
+        private set
+
+    /** Hook 侧实际读到的详细日志开关；null = 未连接/未上报 */
+    var hookDiag by mutableStateOf<Boolean?>(null)
+        private set
+
     // ---------- 导航 ----------
 
     fun selectTab(index: Int) {
@@ -98,20 +108,23 @@ class AppState(private val activity: ComponentActivity) {
 
     /** 2 秒轮询：状态 + 目标应用 + 档位 + 沉浸声 */
     fun refresh() {
-        status = buildStatus()
+        // 先读设置（switchEnabled 供 buildStatus 使用），再刷新状态，避免重复计算
+        loadSettings()
         target = buildTarget()
         refreshEffect()
-        loadSettings()
         if (tab == TAB_SETTINGS) devices = buildDevices()
     }
 
-    /** 从偏好读出四个开关的当前值 */
+    /** 从偏好读出开关的当前值 */
     fun loadSettings() {
         switchEnabled = Prefs.isEnabled(activity)
         val sp = Prefs.sp(activity)
-        switchAuto = sp.getBoolean("rule_auto", true)
+        switchAuto = sp.getBoolean(PrefKeys.RULE_AUTO, true)
         switchSpatial = sp.getBoolean(Config.PREF_SPATIAL_WITH_DOLBY, true)
         switchSpatialRestore = sp.getBoolean(Config.PREF_SPATIAL_RESTORE, true)
+        switchDiagnostic = Prefs.isDiagnosticEnabled(activity)
+        switchHz = sp.getBoolean(PrefKeys.HIGH_REFRESH, true)
+        hookDiag = LogRepo.hookDiag()
     }
 
     fun updateSwitchEnabled(value: Boolean) {
@@ -122,7 +135,7 @@ class AppState(private val activity: ComponentActivity) {
 
     fun updateSwitchAuto(value: Boolean) {
         switchAuto = value
-        Prefs.setBoolean(activity, "rule_auto", value)
+        Prefs.setBoolean(activity, PrefKeys.RULE_AUTO, value)
         note("蓝牙自动切换 → ${onOff(value)}")
     }
 
@@ -138,6 +151,19 @@ class AppState(private val activity: ComponentActivity) {
         note("切走还原沉浸声 → ${onOff(value)}")
     }
 
+    fun updateSwitchDiagnostic(value: Boolean) {
+        switchDiagnostic = value
+        Prefs.setBoolean(activity, PrefKeys.DIAGNOSTIC, value)
+        note("详细日志 → ${onOff(value)}")
+    }
+
+    fun updateSwitchHz(value: Boolean) {
+        switchHz = value
+        Prefs.setBoolean(activity, PrefKeys.HIGH_REFRESH, value)
+        note("优先高刷新率 → ${onOff(value)}")
+        if (value) applyRefreshRate()
+    }
+
     private fun onOff(value: Boolean): String =
         activity.getString(if (value) R.string.state_on else R.string.state_off)
 
@@ -150,7 +176,7 @@ class AppState(private val activity: ComponentActivity) {
 
     private fun buildStatus(): StatusUiState {
         val age = LogRepo.heartbeatAge()
-        val enabled = Prefs.isEnabled(activity)
+        val enabled = switchEnabled
 
         val statusText = when {
             age < 0 -> activity.getString(R.string.status_never)
@@ -187,7 +213,6 @@ class AppState(private val activity: ComponentActivity) {
 
         return StatusUiState(
             statusText = statusText,
-            topStatusText = topStatus,
             dotColorRes = dotColorRes,
             beatText = beatText,
             rulesText = rulesText,
@@ -245,15 +270,15 @@ class AppState(private val activity: ComponentActivity) {
 
     /** 命令走偏好单向通信，目标侧 2 秒轮询。与 View 版行为一致。 */
     fun sendCommand(payload: String, label: String) {
-        Prefs.setString(activity, "cmd_effect", "$payload@${System.currentTimeMillis()}")
+        Prefs.setString(activity, PrefKeys.CMD_SLOT, "$payload@${System.currentTimeMillis()}")
         note("$label（已下发）")
         toast(activity.getString(R.string.toast_cmd))
         pending = payload
         // 乐观高亮；Hook 上报的真实值随后覆盖
         if (payload in Config.EFFECT_VALUES) effect = payload
         when (payload) {
-            "spatial:on" -> spatial = true
-            "spatial:off" -> spatial = false
+            Config.CMD_SPATIAL_ON -> spatial = true
+            Config.CMD_SPATIAL_OFF -> spatial = false
         }
     }
 
@@ -281,12 +306,11 @@ class AppState(private val activity: ComponentActivity) {
             toast(activity.getString(R.string.toast_log_empty))
             return
         }
-        val text = entries.joinToString("\n") { it.render() }
-        runCatching {
-            val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("misoundx-log", text))
-            toast(activity.getString(R.string.toast_log_captured, entries.size))
-        }.onFailure { toast("复制失败：${it.javaClass.simpleName}") }
+        copyText(
+            "misoundx-log",
+            entries.joinToString("\n") { it.render() },
+            activity.getString(R.string.toast_log_captured, entries.size)
+        )
     }
 
     /**
@@ -320,11 +344,15 @@ class AppState(private val activity: ComponentActivity) {
         sb.appendLine("---")
         entries.forEach { sb.appendLine(it.render()) }
 
-        val text = sb.toString()
+        copyText("misoundx-diag", sb.toString(), activity.getString(R.string.toast_diag_captured))
+    }
+
+    /** 写剪贴板并 toast；失败时提示异常类型 */
+    private fun copyText(label: String, text: String, toastMessage: String) {
         runCatching {
             val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("misoundx-diag", text))
-            toast(activity.getString(R.string.toast_diag_captured))
+            cm.setPrimaryClip(ClipData.newPlainText(label, text))
+            toast(toastMessage)
         }.onFailure { toast("复制失败：${it.javaClass.simpleName}") }
     }
 
@@ -354,7 +382,7 @@ class AppState(private val activity: ComponentActivity) {
     /** 120Hz：只影响本窗口，系统仍可按功耗策略覆盖 */
     fun applyRefreshRate() {
         runCatching {
-            if (!Prefs.sp(activity).getBoolean("high_refresh", true)) return
+            if (!Prefs.sp(activity).getBoolean(PrefKeys.HIGH_REFRESH, true)) return
             val attrs = activity.window.attributes
             attrs.preferredRefreshRate = UiMetrics.PREFERRED_REFRESH_HZ
             activity.window.attributes = attrs

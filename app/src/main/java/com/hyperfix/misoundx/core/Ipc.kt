@@ -57,15 +57,10 @@ object Ipc {
         return if (b.getString("type") == "bool") b.getBoolean("bool", false) else null
     }
 
-    fun readPrefString(context: Context?, key: String): String? {
-        val b = readPref(context, key) ?: return null
-        return if (b.getString("type") == "string") b.getString("string") else null
-    }
-
     /**
      * `getPref` 的三态结果：区分「provider 不可达」与「键确实不存在」。
      *
-     * [readPrefString] 把两者都折叠成 `null`；对于「读取失败时不要误判成未配置」
+     * 旧实现把两者都折叠成 `null`；对于「读取失败时不要误判成未配置」
      * 的场景（例如按设备锁定档位），必须知道是"没锁"还是"读不到"。
      *
      * 判定依据是 LogProvider `getPref` 的返回字段：

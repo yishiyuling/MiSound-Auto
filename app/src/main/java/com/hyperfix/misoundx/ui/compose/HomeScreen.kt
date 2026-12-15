@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,12 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,7 +69,7 @@ fun HomeScreen(state: AppState) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SegmentButton(
+                SelectButton(
                     label = stringResource(R.string.btn_misound),
                     selected = state.effect == Config.EFFECT_MISOUND,
                     enabled = canSwitch,
@@ -83,7 +77,7 @@ fun HomeScreen(state: AppState) {
                     modifier = Modifier.weight(1f)
                 ) { state.sendCommand(Config.EFFECT_MISOUND, "切换 → 小米音效") }
 
-                SegmentButton(
+                SelectButton(
                     label = stringResource(R.string.btn_dolby),
                     selected = state.effect == Config.EFFECT_DOLBY,
                     enabled = canSwitch,
@@ -91,7 +85,7 @@ fun HomeScreen(state: AppState) {
                     modifier = Modifier.weight(1f)
                 ) { state.sendCommand(Config.EFFECT_DOLBY, "切换 → 杜比全景声") }
 
-                SegmentButton(
+                SelectButton(
                     label = stringResource(R.string.btn_none),
                     selected = state.effect == Config.EFFECT_NONE,
                     enabled = canSwitch,
@@ -106,48 +100,24 @@ fun HomeScreen(state: AppState) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SegmentButton(
+                SelectButton(
                     label = stringResource(R.string.btn_spatial_on),
                     selected = state.spatial == true,
                     enabled = canSwitch,
-                    pending = state.pending == "spatial:on",
+                    pending = state.pending == Config.CMD_SPATIAL_ON,
                     modifier = Modifier.weight(1f)
-                ) { state.sendCommand("spatial:on", "沉浸声 开") }
+                ) { state.sendCommand(Config.CMD_SPATIAL_ON, "沉浸声 开") }
 
-                SegmentButton(
+                SelectButton(
                     label = stringResource(R.string.btn_spatial_off),
                     selected = state.spatial == false,
                     enabled = canSwitch,
-                    pending = state.pending == "spatial:off",
+                    pending = state.pending == Config.CMD_SPATIAL_OFF,
                     modifier = Modifier.weight(1f)
-                ) { state.sendCommand("spatial:off", "沉浸声 关") }
+                ) { state.sendCommand(Config.CMD_SPATIAL_OFF, "沉浸声 关") }
             }
         }
     }
-}
-
-@Composable
-internal fun SectionCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            content = content
-        )
-    }
-}
-
-@Composable
-internal fun SectionHeader(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp)
-    )
 }
 
 @Composable
@@ -177,41 +147,6 @@ private fun InfoRow(title: String, value: String, dotColor: Color? = null) {
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.End,
             modifier = Modifier.weight(1.6f)
-        )
-    }
-}
-
-@Composable
-private fun SegmentButton(
-    label: String,
-    selected: Boolean,
-    enabled: Boolean,
-    pending: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Button(
-        onClick = onClick,
-        modifier = modifier.height(48.dp),
-        enabled = enabled && !pending,
-        shape = RoundedCornerShape(14.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp),
-        colors = if (selected) {
-            ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
-        } else {
-            ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    ) {
-        Text(
-            text = if (pending) "已下发" else label,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1
         )
     }
 }

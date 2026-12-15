@@ -97,8 +97,8 @@ class EffectSwitchEngine : EffectRule {
          */
         const val REJECT_BACKOFF_MS = 30_000L
 
-        const val VALUE_NONE = "none"
-        const val DEV_NONE = "none"
+        /** 设备标识"无输出"（与档位 none 同值但语义不同，避免与 Config.EFFECT_NONE 混淆） */
+        const val DEV_ID_NONE = "none"
         const val CLS_BLUETOOTH = "蓝牙"
     }
 
@@ -334,7 +334,7 @@ class EffectSwitchEngine : EffectRule {
      * 有设备锁定时以锁定值为准，这里只是未锁定设备的兜底。
      */
     private fun rememberUserChoice(value: String) {
-        if (value == VALUE_NONE) return
+        if (value == Config.EFFECT_NONE) return
         val ctx = HookEnv.context() ?: return
         val cls = AudioProbe.classify(ctx)
         if (cls == CLS_BLUETOOTH) {
@@ -365,7 +365,7 @@ class EffectSwitchEngine : EffectRule {
     private fun verifyRestored(p: Any, reason: String) {
         val expected = appliedValue ?: return
         if (desiredValue != null) return  // 有排队目标时交给 flushDesired
-        val actual = runCatching { HookDsl.callMethod(p, "getValue") }.getOrNull() as? String
+        val actual = readControlValue(p)
         if (actual == null) return
         if (actual == expected) {
             HookLog.d(id, "恢复校验一致：$expected（$reason）")
@@ -546,12 +546,12 @@ class EffectSwitchEngine : EffectRule {
         }
 
         // 未锁定：回退到原有规则（受 rule_auto 开关控制）
-        if (!RemotePrefs.bool(context, "rule_auto", true)) {
+        if (!RemotePrefs.bool(context, PrefKeys.RULE_AUTO, true)) {
             HookLog.d(id, "自动切换已关闭（$reason）")
             return
         }
 
-        val target = if (cls == CLS_BLUETOOTH) VALUE_NONE else lastUserEffect(context)
+        val target = if (cls == CLS_BLUETOOTH) Config.EFFECT_NONE else lastUserEffect(context)
         if (target.isNullOrEmpty()) {
             HookLog.i(id, "设备=$devId，未设锁定档位且无可恢复档位（先在设置页选一次）")
             return
@@ -580,6 +580,16 @@ class EffectSwitchEngine : EffectRule {
     }
 
     /**
+     * 三态锁定 → apply() 需要的 lockValue。
+     * Unknown（读取失败）沿用上次的 appliedLock，避免制造假的 lockChanged。
+     */
+    private fun lockValueOf(lock: LockState): String? = when (lock) {
+        is LockState.Value -> lock.value
+        LockState.Unknown -> appliedLock
+        LockState.None -> null
+    }
+
+    /**
      * 读取设备锁定档位（三态）。
      *
      * 配置写在模块 SP（UI 可直接读写），优先走 provider 实时读：
@@ -588,7 +598,7 @@ class EffectSwitchEngine : EffectRule {
      *    由调用方决定「沿用上次 appliedLock、不重判」
      */
     private fun lockedState(context: Context, devId: String): LockState {
-        if (devId == DEV_NONE) return LockState.None
+        if (devId == DEV_ID_NONE) return LockState.None
         val key = PrefKeys.DEVICE_LOCK_PREFIX + devId
         return when (val r = Ipc.lookupPrefString(context, key)) {
             is Ipc.PrefLookup.Value ->
@@ -614,7 +624,7 @@ class EffectSwitchEngine : EffectRule {
      * 同一设备 10 秒内不重复上报，避免每个事件都走一次 IPC。
      */
     private fun reportDevice(context: Context, devId: String) {
-        if (devId == DEV_NONE) return
+        if (devId == DEV_ID_NONE) return
         val now = System.currentTimeMillis()
         if (devId == lastReportedDevice && now - lastReportedAt < DEVICE_REPORT_MIN_GAP_MS) return
         lastReportedDevice = devId
@@ -768,7 +778,7 @@ class EffectSwitchEngine : EffectRule {
             HookLog.d(id, "回读跳过：目标已被新状态覆盖（$reason）")
             return
         }
-        val actual = runCatching { HookDsl.callMethod(p, "getValue") }.getOrNull() as? String
+        val actual = readControlValue(p)
         if (actual == null) {
             HookLog.d(id, "回读不可用（控件无 getValue），跳过校验（$reason）")
             return
@@ -808,11 +818,13 @@ class EffectSwitchEngine : EffectRule {
 
     /** 回读控件当前值并上报（失败静默）；用于失败/拒绝路径同步 UI 与真实状态 */
     private fun reportActualValue(p: Any) {
-        runCatching {
-            val actual = HookDsl.callMethod(p, "getValue") as? String
-            if (actual != null && actual in Config.EFFECT_VALUES) reportEffect(actual)
-        }
+        val actual = readControlValue(p) ?: return
+        if (actual in Config.EFFECT_VALUES) reportEffect(actual)
     }
+
+    /** 读回档位控件的当前值（控件无 getValue / 调用失败返回 null） */
+    private fun readControlValue(p: Any): String? =
+        runCatching { HookDsl.callMethod(p, "getValue") }.getOrNull() as? String
 
     /**
      * 切杜比前的沉浸声预处理。返回 true 表示本次确实把沉浸声从关切到了开。
@@ -919,23 +931,8 @@ class EffectSwitchEngine : EffectRule {
         val devId = AudioProbe.deviceId(ctx)
         // 环境可能已变：优先按当前设备的锁定值执行
         val lock = lockedState(ctx, devId)
-        val effective: String
-        val lockValue: String?
-        when (lock) {
-            is LockState.Value -> {
-                effective = lock.value
-                lockValue = lock.value
-            }
-            LockState.Unknown -> {
-                // 读不到锁定：沿用上次的锁定标记，不制造 lockChanged
-                effective = target
-                lockValue = appliedLock
-            }
-            LockState.None -> {
-                effective = target
-                lockValue = null
-            }
-        }
+        val effective = (lock as? LockState.Value)?.value ?: target
+        val lockValue = lockValueOf(lock)
         HookLog.i(id, "重试执行目标 $effective（设备=$devId，$reason）")
         apply(ctx, effective, reason, devId, lockValue)
     }
@@ -954,23 +951,19 @@ class EffectSwitchEngine : EffectRule {
         if (!RemotePrefs.bool(ctx, PrefKeys.ENABLED, true)) return
 
         // 走 provider 读实时值：XSharedPreferences 的缓存会让长驻进程看不到新命令
-        val raw = RemotePrefs.string(ctx, "cmd_effect", "")
+        val raw = RemotePrefs.string(ctx, PrefKeys.CMD_SLOT, "")
         if (raw.isNotEmpty() && raw != lastCmd) {
             lastCmd = raw
             // 持久化游标：进程重建后不再重放这条旧命令（新命令的 raw 不同，仍会执行）
             runCatching { state(ctx).edit().putString(KEY_LAST_CMD, raw).apply() }
             val value = raw.substringBefore('@')
-            if (!value.startsWith("spatial:")) {
+            if (value != Config.CMD_SPATIAL_ON && value != Config.CMD_SPATIAL_OFF) {
                 if (value in Config.EFFECT_VALUES) {
                     HookLog.i(id, "收到手动命令 → $value")
                     // 手动命令不做设备确认，立即执行；失败会自动进队列重试
                     val devId = AudioProbe.deviceId(ctx)
                     val lock = lockedState(ctx, devId)
-                    val lockValue = when (lock) {
-                        is LockState.Value -> lock.value
-                        LockState.Unknown -> appliedLock
-                        LockState.None -> null
-                    }
+                    val lockValue = lockValueOf(lock)
                     // 新命令覆盖旧排队：取消之前自动目标的重试，避免随后反扑手动结果
                     clearDesired()
                     rejectedBackoffUntil = 0L
@@ -982,7 +975,7 @@ class EffectSwitchEngine : EffectRule {
                 HookLog.w(id, "忽略非法手动命令：$value")
             } else {
                 // 显式开/关沉浸声（不受"杜比联动"开关限制）
-                val on = value.removePrefix("spatial:") == "on"
+                val on = value == Config.CMD_SPATIAL_ON
                 HookLog.i(id, "收到手动命令 → 沉浸声 ${if (on) "开" else "关"}")
                 main.post {
                     setSpatial(ctx, on, "manual", manual = true)
@@ -1128,7 +1121,7 @@ class EffectSwitchEngine : EffectRule {
     private fun lastUserEffect(context: Context): String? {
         val v = state(context).getString(KEY_LAST_USER, null) ?: return null
         // 旧版本可能写入过 true/数字之类；只认合法且非 none 的档位
-        if (v !in Config.EFFECT_VALUES || v == VALUE_NONE) {
+        if (v !in Config.EFFECT_VALUES || v == Config.EFFECT_NONE) {
             state(context).edit().remove(KEY_LAST_USER).remove(KEY_LAST_USER_DEVICE).apply()
             return null
         }

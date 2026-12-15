@@ -14,11 +14,9 @@ object Prefs {
 
     fun isEnabled(context: Context): Boolean = sp(context).getBoolean(PrefKeys.ENABLED, true)
 
-    fun isRestoreEnabled(context: Context): Boolean =
-        sp(context).getBoolean(PrefKeys.RESTORE_ON_DISCONNECT, true)
-
+    /** 默认关闭：与 Hook 侧 LiveConfig 的 fail-closed 语义一致（未写入时不产生 D 级日志） */
     fun isDiagnosticEnabled(context: Context): Boolean =
-        sp(context).getBoolean(PrefKeys.DIAGNOSTIC, true)
+        sp(context).getBoolean(PrefKeys.DIAGNOSTIC, false)
 
     fun setBoolean(context: Context, key: String, value: Boolean) {
         sp(context).edit().putBoolean(key, value).apply()

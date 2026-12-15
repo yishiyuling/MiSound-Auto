@@ -52,28 +52,6 @@ object HookDsl {
                 null
             }
 
-    fun callStaticMethod(clazz: Class<*>?, methodName: String, vararg args: Any?): Any? =
-        runCatching { XposedHelpers.callStaticMethod(clazz, methodName, *args) }
-            .getOrElse {
-                HookLog.w("DSL", "callStaticMethod($methodName) 失败：${it.javaClass.simpleName}")
-                null
-            }
-
     fun getObjectField(obj: Any?, fieldName: String): Any? =
         runCatching { XposedHelpers.getObjectField(obj, fieldName) }.getOrNull()
-
-    fun setObjectField(obj: Any?, fieldName: String, value: Any?) {
-        runCatching { XposedHelpers.setObjectField(obj, fieldName, value) }
-            .onFailure { HookLog.w("DSL", "setObjectField($fieldName) 失败：${it.javaClass.simpleName}") }
-    }
-
-    /**
-     * 包裹一次 hook 安装：任何异常只记日志。
-     * 对应 x4 的 debugProtect 语义 —— 单点失败绝不影响其余 hook。
-     */
-    fun debugProtect(tag: String, block: () -> Unit) {
-        runCatching(block).onFailure {
-            HookLog.w("DSL", "$tag 异常：${it.javaClass.simpleName}: ${it.message}")
-        }
-    }
 }

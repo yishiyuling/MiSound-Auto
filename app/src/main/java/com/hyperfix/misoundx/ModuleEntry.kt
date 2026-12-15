@@ -51,8 +51,6 @@ class ModuleEntry : IXposedHookLoadPackage {
             host.install(observer, master && RemotePrefs.bool("rule_observer", true))
             host.install(prefHook, master && RemotePrefs.bool("rule_pref", true))
             host.install(engine, master && RemotePrefs.bool("rule_engine", true))
-            host.install(prefHook, master && RemotePrefs.bool("rule_pref", true))
-            host.install(engine, master && RemotePrefs.bool("rule_engine", true))
 
             HookLog.heartbeat(null, "loaded:" + host.installedRules().joinToString("+"))
         } catch (t: Throwable) {

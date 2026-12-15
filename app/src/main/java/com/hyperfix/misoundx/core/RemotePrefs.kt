@@ -67,8 +67,11 @@ object RemotePrefs {
 
     fun string(context: Context?, key: String, def: String): String {
         if (context != null) {
-            val v = runCatching { Ipc.readPrefString(context, key) }.getOrNull()
-            if (v != null) return v
+            when (val r = runCatching { Ipc.lookupPrefString(context, key) }.getOrNull()) {
+                is Ipc.PrefLookup.Value -> return r.value
+                Ipc.PrefLookup.NotFound -> return def       // provider 明确：键不存在
+                else -> Unit                                // Unavailable / 异常 → 回退 XSP
+            }
         }
         return string(key, def)
     }
@@ -98,7 +101,5 @@ object RemotePrefs {
 
     fun isEnabled(): Boolean = bool(PrefKeys.ENABLED, true)
 
-    fun isRestoreEnabled(): Boolean = bool(PrefKeys.RESTORE_ON_DISCONNECT, true)
-
-    fun isDiagnosticEnabled(): Boolean = bool(PrefKeys.DIAGNOSTIC, true)
+    fun isDiagnosticEnabled(): Boolean = bool(PrefKeys.DIAGNOSTIC, false)
 }

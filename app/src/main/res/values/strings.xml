@@ -44,6 +44,9 @@
     <string name="switch_spatial_sub">切到杜比全景声后同步打开沉浸声</string>
     <string name="switch_spatial_restore">切走时还原沉浸声</string>
     <string name="switch_spatial_restore_sub">只还原模块自己打开的那次</string>
+    <string name="switch_diagnostic">详细日志</string>
+    <string name="switch_diagnostic_sub">记录 D 级诊断日志（Hook 侧：%1$s）</string>
+    <string name="hook_diag_none">未连接</string>
 
     <!-- 按设备锁定档位 -->
     <string name="section_device_lock">设备档位锁定</string>

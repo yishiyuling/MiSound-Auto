@@ -6,9 +6,16 @@ object PrefKeys {
     const val FILE = "hyperfix_prefs"
 
     const val ENABLED = "enabled"                        // 总开关
-    const val RESTORE_ON_DISCONNECT = "restore_on_disconnect" // 断开蓝牙后恢复音效
     const val DIAGNOSTIC = "diagnostic_logging"          // 详细日志
     const val IPC_TOKEN = "ipc_token"                    // 跨进程日志通道校验串
+
+    // ---------- 命令与规则 ----------
+    /** 手动命令槽：UI 写入 "<payload>@<时间戳>"，Hook 2 秒轮询消费 */
+    const val CMD_SLOT = "cmd_effect"
+    /** 未锁定设备的自动切换开关：蓝牙切原声 / 其他恢复记忆 */
+    const val RULE_AUTO = "rule_auto"
+    /** 优先高刷新率（只影响本窗口） */
+    const val HIGH_REFRESH = "high_refresh"
 
     // ---------- 按设备锁定档位 ----------
     /** 已发现设备列表，格式 "id|名称,id|名称"（Hook 上报后累积，设置页读取渲染） */

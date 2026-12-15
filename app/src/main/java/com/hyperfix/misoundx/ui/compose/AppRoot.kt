@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.hyperfix.misoundx.Config
 import com.hyperfix.misoundx.R
 import com.hyperfix.misoundx.core.LogRepo
 import com.hyperfix.misoundx.ui.UiMetrics
@@ -173,8 +174,8 @@ fun AppRoot(activity: ComponentActivity, state: AppState) {
         LaunchedEffect(state.pending, state.effect, state.spatial) {
             val payload = state.pending ?: return@LaunchedEffect
             val reached = when (payload) {
-                "spatial:on" -> state.spatial == true
-                "spatial:off" -> state.spatial == false
+                Config.CMD_SPATIAL_ON -> state.spatial == true
+                Config.CMD_SPATIAL_OFF -> state.spatial == false
                 else -> state.effect == payload
             }
             if (reached) {

@@ -8,7 +8,7 @@ package com.hyperfix.misoundx
  */
 object Config {
 
-    const val VERSION = "0.34.0"
+    const val VERSION = "0.35.0"
 
     /** 项目仓库地址（关于页「项目仓库」按钮跳转） */
     const val REPO_URL = "https://github.com/yishiyuling/MiSound-Auto"
@@ -28,10 +28,6 @@ object Config {
     val APP_CONTEXT_METHODS = listOf("attachBaseContext", "onCreate")
 
     const val HEARTBEAT_MIN_INTERVAL_MS = 3000L
-
-    // ---------- P1/P2 预留（已由 APK 取证确认，尚未启用） ----------
-    /** 目标应用自己的刷新广播，P2 写档位后用它催重读 */
-    const val REFRESH_ACTION = "miui.intent.action.ACTION_AUDIO_EFFECT_REFRESH"
 
     /**
      * 音效相关键的**全家族**。
@@ -53,9 +49,6 @@ object Config {
         "sound_effect"
     )
 
-    /** 视为"原声/无音效"的取值；需现场校准 */
-    val NONE_TOKENS = setOf("0", "none", "NONE", "null", "-1", "")
-
     /**
      * 档位取值（实测得到，2026-12-06 于小米14 / OS4）：
      *   小米音效 = "misound"、杜比全景声 = "dolby"、原声 = "none"
@@ -74,6 +67,10 @@ object Config {
      * 实测日志里出现过 `spatial_audio_switch → true`，是 Boolean 型 Preference。
      */
     const val SPATIAL_KEY = "spatial_audio_switch"
+
+    /** 手动命令槽中"沉浸声 开/关"的 payload（UI 写、Hook 解析） */
+    const val CMD_SPATIAL_ON = "spatial:on"
+    const val CMD_SPATIAL_OFF = "spatial:off"
 
     /** 切的杜比时是否顺带把沉浸声打开 */
     const val PREF_SPATIAL_WITH_DOLBY = "spatial_with_dolby"
