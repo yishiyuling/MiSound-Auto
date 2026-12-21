@@ -100,8 +100,12 @@ class EffectSwitchEngine : EffectRule {
         /** 自动拉起设置页：入口失效持续该时长后尝试（需开关 auto_wake_entry） */
         const val WAKE_DELAY_MS = 8_000L
 
-        /** 自动拉起的节流间隔 */
+        /** 自动拉起的节流间隔（有排队目标时） */
         const val WAKE_THROTTLE_MS = 30_000L
+
+        /** 无排队目标、仅入口失效时的拉起延迟与节流（避免频繁打扰） */
+        const val WAKE_IDLE_DELAY_MS = 60_000L
+        const val WAKE_IDLE_THROTTLE_MS = 300_000L
 
         /** 设备标识"无输出"（与档位 none 同值但语义不同，避免与 Config.EFFECT_NONE 混淆） */
         const val DEV_ID_NONE = "none"
@@ -1188,22 +1192,28 @@ class EffectSwitchEngine : EffectRule {
      * 系统可能拦截后台启动 Activity，失败只记日志。
      */
     private fun maybeWakeEntry(context: Context) {
-        if (desiredValue == null || (pref != null && listener != null)) {
+        if (pref != null && listener != null) {
             entryWaitSince = 0L
             return
         }
-        if (!RemotePrefs.bool(context, PrefKeys.AUTO_WAKE_ENTRY, false)) return
+        if (!RemotePrefs.bool(context, PrefKeys.AUTO_WAKE_ENTRY, true)) return
+        val pending = desiredValue != null
+        val delayMs = if (pending) WAKE_DELAY_MS else WAKE_IDLE_DELAY_MS
+        val throttleMs = if (pending) WAKE_THROTTLE_MS else WAKE_IDLE_THROTTLE_MS
         val now = System.currentTimeMillis()
         if (entryWaitSince == 0L) {
             entryWaitSince = now
             return
         }
-        if (now - entryWaitSince < WAKE_DELAY_MS) return
-        if (now - lastWakeAt < WAKE_THROTTLE_MS) return
+        if (now - entryWaitSince < delayMs) return
+        if (now - lastWakeAt < throttleMs) return
+        val waited = now - entryWaitSince
         lastWakeAt = now
+        entryWaitSince = 0L
         HookLog.i(
             id,
-            "切换入口失效超过 ${(now - entryWaitSince) / 1000}s，尝试拉起目标设置页（$desiredValue）"
+            "切换入口失效超过 ${waited / 1000}s，尝试拉起目标设置页" +
+                "（desired=${desiredValue ?: "-"}）"
         )
         runCatching {
             val intent = Intent()

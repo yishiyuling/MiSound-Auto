@@ -14,8 +14,8 @@ android {
         applicationId = "com.hyperfix.misoundx"
         minSdk = 26
         targetSdk = 34
-        versionCode = 41
-        versionName = "0.36.0"
+        versionCode = 42
+        versionName = "0.36.1"
     }
 
     signingConfigs {

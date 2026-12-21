@@ -105,9 +105,12 @@ class AppState(private val activity: ComponentActivity) {
     var heartbeatAgeMs by mutableStateOf(-1L)
         private set
 
-    /** 入口失效时是否允许自动拉起目标设置页 */
-    var switchAutoWake by mutableStateOf(false)
+    /** 入口失效时是否允许自动拉起目标设置页（默认开） */
+    var switchAutoWake by mutableStateOf(true)
         private set
+
+    /** 本次模块前台会话是否已经自动拉起过目标设置页（防止反复跳转） */
+    var autoWokeThisSession = false
 
     // ---------- 导航 ----------
 
@@ -136,7 +139,7 @@ class AppState(private val activity: ComponentActivity) {
         switchSpatialRestore = sp.getBoolean(Config.PREF_SPATIAL_RESTORE, true)
         switchDiagnostic = Prefs.isDiagnosticEnabled(activity)
         switchHz = sp.getBoolean(PrefKeys.HIGH_REFRESH, true)
-        switchAutoWake = sp.getBoolean(PrefKeys.AUTO_WAKE_ENTRY, false)
+        switchAutoWake = sp.getBoolean(PrefKeys.AUTO_WAKE_ENTRY, true)
         hookDiag = LogRepo.hookDiag()
     }
 

@@ -87,7 +87,7 @@
     <string name="switch_hz">优先高刷新率</string>
     <string name="switch_hz_sub">仅本窗口申请，系统可覆盖</string>
     <string name="switch_auto_wake">入口失效时自动拉起音质音效页</string>
-    <string name="switch_auto_wake_sub">等待 8 秒仍无法切换时尝试打开目标设置页（可能被系统拦截）</string>
+    <string name="switch_auto_wake_sub">默认开启：有目标待切换等待 8 秒、仅入口失效等待 60 秒后尝试打开目标设置页（可能被系统拦截）</string>
     <string name="state_on">开</string>
     <string name="state_off">关</string>
 </resources>
