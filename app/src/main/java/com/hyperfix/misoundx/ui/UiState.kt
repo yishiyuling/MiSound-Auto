@@ -16,7 +16,5 @@ data class StatusUiState(
     /** 已装规则 */
     val rulesText: String,
     /** 最近切换 */
-    val lastWriteText: String,
-    /** 模块总开关是否开启 —— 决定切换按钮是否可用 */
-    val enabled: Boolean
+    val lastWriteText: String
 )

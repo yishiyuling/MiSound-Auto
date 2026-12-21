@@ -41,7 +41,7 @@
     <string name="btn_none">原声</string>
     <string name="btn_spatial_on">沉浸声 开</string>
     <string name="btn_spatial_off">沉浸声 关</string>
-    <string name="toast_cmd">已下发命令，2 秒内生效（需目标应用在运行）</string>
+    <string name="toast_cmd">已下发命令，等待目标应用确认（需目标应用在运行）</string>
 
     <!-- 设置 -->
     <string name="switch_master">启用模块</string>
@@ -86,8 +86,8 @@
     <string name="section_general">通用</string>
     <string name="switch_hz">优先高刷新率</string>
     <string name="switch_hz_sub">仅本窗口申请，系统可覆盖</string>
-    <string name="switch_auto_wake">入口失效时自动拉起音质音效页</string>
-    <string name="switch_auto_wake_sub">默认开启：有目标待切换等待 8 秒、仅入口失效等待 60 秒后尝试打开目标设置页（可能被系统拦截）</string>
+    <string name="switch_auto_wake">入口失效时静默尝试恢复</string>
+    <string name="switch_auto_wake_sub">不打开界面：直写目标应用偏好并发送刷新广播（默认开启）</string>
     <string name="state_on">开</string>
     <string name="state_off">关</string>
 </resources>

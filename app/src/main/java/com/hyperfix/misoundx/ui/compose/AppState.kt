@@ -109,9 +109,6 @@ class AppState(private val activity: ComponentActivity) {
     var switchAutoWake by mutableStateOf(true)
         private set
 
-    /** 本次模块前台会话是否已经自动拉起过目标设置页（防止反复跳转） */
-    var autoWokeThisSession = false
-
     // ---------- 导航 ----------
 
     fun selectTab(index: Int) {
@@ -240,8 +237,7 @@ class AppState(private val activity: ComponentActivity) {
             dotColorRes = dotColorRes,
             beatText = beatText,
             rulesText = rulesText,
-            lastWriteText = lastWriteText,
-            enabled = enabled
+            lastWriteText = lastWriteText
         )
     }
 
@@ -297,13 +293,9 @@ class AppState(private val activity: ComponentActivity) {
         Prefs.setString(activity, PrefKeys.CMD_SLOT, "$payload@${System.currentTimeMillis()}")
         note("$label（已下发）")
         toast(activity.getString(R.string.toast_cmd))
+        // 不做乐观高亮：档位/沉浸声高亮只跟随 Hook 上报的真实值，
+        // 避免"界面先显示已切换、实际未生效"；回执期按钮显示「已下发」并禁用。
         pending = payload
-        // 乐观高亮；Hook 上报的真实值随后覆盖
-        if (payload in Config.EFFECT_VALUES) effect = payload
-        when (payload) {
-            Config.CMD_SPATIAL_ON -> spatial = true
-            Config.CMD_SPATIAL_OFF -> spatial = false
-        }
     }
 
     fun clearPending() {

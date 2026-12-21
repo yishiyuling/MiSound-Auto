@@ -2,6 +2,23 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.37.0（versionCode 43）
+
+架构自查修复：消除"显示已切换但实际未生效"与前台自动拉起：
+
+- UI 不再乐观高亮：`AppState.sendCommand` 只写命令槽并进入 pending，档位/沉浸声高亮只跟随
+  Hook 上报的真实值；回执期按钮保持禁用，真实值到达或 2.8 秒超时才解锁
+- 静默兜底不假成功：`fallbackWrite` 成功后不再 `reportEffect` / 推进 applied / 清队列，
+  仅记录 `fallback-sp` 并继续排队；等真实入口或应用回写后再上报
+- 回读语义修正：`verifyApplied` 不再用"自己 setValue 后的控件值"证明生效，
+  改为检测应用回调回写/回滚（`lastCallbackValue/At`）
+- 自动恢复改为后台静默：删除 Hook 侧 `startActivity` 自动拉起与模块 UI 侧自动跳转；
+  仅保留用户点击「打开音质音效页」按钮（手动）与静默直写偏好
+- 总开关单一来源：HomeScreen 直接读 `switchEnabled`；移除 `StatusUiState.enabled`
+- 命令提示文案改为"等待目标应用确认"
+- `verify_repo` 新增"引擎不得启动界面 / 模块不自动跳转"等不变量（共 30 条）
+- 版本 0.36.1(42) → 0.37.0(43)
+
 ## v0.36.1（versionCode 42）
 
 自动拉起扩展为"失活即拉起"并默认开启：

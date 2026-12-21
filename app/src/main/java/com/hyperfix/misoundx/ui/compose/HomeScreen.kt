@@ -40,7 +40,8 @@ import com.hyperfix.misoundx.ui.UiMetrics
 @Composable
 fun HomeScreen(state: AppState) {
     val status = state.status
-    val enabled = status?.enabled ?: true
+    // 总开关直接取可观察状态（单一来源）：设置页拨动后按钮立即响应
+    val enabled = state.switchEnabled
     // 回执未到（pending 非空）期间禁用全部档位/沉浸声按钮：
     // 2 秒命令槽只执行最后一次点击，避免连点导致"点了 A 却执行 B"
     val canSwitch = enabled && state.pending == null

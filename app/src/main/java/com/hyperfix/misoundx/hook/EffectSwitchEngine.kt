@@ -97,15 +97,8 @@ class EffectSwitchEngine : EffectRule {
          */
         const val REJECT_BACKOFF_MS = 30_000L
 
-        /** 自动拉起设置页：入口失效持续该时长后尝试（需开关 auto_wake_entry） */
-        const val WAKE_DELAY_MS = 8_000L
-
-        /** 自动拉起的节流间隔（有排队目标时） */
-        const val WAKE_THROTTLE_MS = 30_000L
-
-        /** 无排队目标、仅入口失效时的拉起延迟与节流（避免频繁打扰） */
-        const val WAKE_IDLE_DELAY_MS = 60_000L
-        const val WAKE_IDLE_THROTTLE_MS = 300_000L
+        /** 入口失效时静默直写偏好的节流间隔（同值 30 秒内不重复写） */
+        const val FALLBACK_THROTTLE_MS = 30_000L
 
         /** 设备标识"无输出"（与档位 none 同值但语义不同，避免与 Config.EFFECT_NONE 混淆） */
         const val DEV_ID_NONE = "none"
@@ -230,9 +223,16 @@ class EffectSwitchEngine : EffectRule {
     @Volatile
     private var prefStoreName: String? = null
 
-    /** 自动拉起设置页：入口等待起点与上次拉起时间 */
-    private var entryWaitSince = 0L
-    private var lastWakeAt = 0L
+    /** 静默直写兜底：上次写入时间与值（节流用） */
+    private var lastFallbackAt = 0L
+    private var lastFallbackValue: String? = null
+
+    /** 最近一次从应用回调收到的档位值（回读时判断应用是否回写/回滚） */
+    @Volatile
+    private var lastCallbackValue: String? = null
+
+    @Volatile
+    private var lastCallbackAt = 0L
 
     /**
      * 设备锁定配置的三态读取结果。
@@ -310,6 +310,10 @@ class EffectSwitchEngine : EffectRule {
             HookLog.w(id, "非档位取值，忽略：$value")
             return
         }
+
+        // 记录应用回调值：verifyApplied 据此判断应用是否回写/回滚
+        lastCallbackValue = value
+        lastCallbackAt = System.currentTimeMillis()
 
         // P4：来源判定 —— 只有 callChangeListener（用户确认选择）才写用户记忆；
         // ListPreference.setValue 多为应用代码回写（含异步回写），只同步真实值
@@ -698,25 +702,14 @@ class EffectSwitchEngine : EffectRule {
         val p = pref
         val l = listener
         if (p == null || l == null) {
-            // 无 UI 入口：先尝试直写目标应用偏好 + 刷新广播（兜底），失败才排队
-            if (fallbackWrite(context, actual, reason)) {
-                appliedDevice = devId
-                appliedValue = actual
-                appliedLock = lockValue
-                lastSwitchAt = System.currentTimeMillis()
-                justAppliedUntil = lastSwitchAt + APPLY_QUIET_MS
-                clearDesired()
-                persistApplied(context)
-                reportEffect(actual)
-                handleSpatial(context, actual, reason)
-                return
-            }
+            // 无 UI 入口：静默尝试直写目标偏好 + 刷新广播；但不当作已生效（不上报/不推进 applied）
+            val wrote = fallbackWrite(context, actual, reason)
             HookLog.w(
                 id,
-                "切换入口未就绪（pref=${p != null}, listener=${l != null}），" +
-                    "目标 $actual 已排队，捕获后自动执行（$reason）"
+                "切换入口未就绪（pref=${p != null}, listener=${l != null}），目标 $actual 已排队" +
+                    (if (wrote) "，已静默直写偏好等待目标应用重读" else "，等待入口恢复") + "（$reason）"
             )
-            // 关键：不丢弃目标，进队列等重试
+            // 关键：不丢弃目标，进队列等重试（等真实入口或应用回写后再上报真实值）
             enqueue(actual, reason)
             scheduleRetry(reason)
             return
@@ -824,17 +817,20 @@ class EffectSwitchEngine : EffectRule {
             HookLog.d(id, "回读跳过：目标已被新状态覆盖（$reason）")
             return
         }
+        // 注意：execute 已主动 setValue(value)，控件值等于 value 不能证明应用内部已生效；
+        // 只有"应用回调把值改走（回滚）"或控件值被改走才判定失败。
+        val callbackValue = lastCallbackValue
+        val rolledBackByCallback =
+            lastCallbackAt > lastSwitchAt && callbackValue != null && callbackValue != value
         val actual = readControlValue(p)
-        if (actual == null) {
-            HookLog.d(id, "回读不可用（控件无 getValue），跳过校验（$reason）")
+        val rolledBackByControl = actual != null && actual != value
+        if (!rolledBackByCallback && !rolledBackByControl) {
+            HookLog.d(id, "回读未发现回滚（$value，$reason）")
             return
         }
-        if (actual == value) {
-            HookLog.d(id, "回读确认 $value（$reason）")
-            return
-        }
-        HookLog.w(id, "回读不一致：期望 $value，实际 $actual，重试一次并按实际值上报（$reason）")
-        if (actual in Config.EFFECT_VALUES) reportEffect(actual)
+        val real = if (rolledBackByCallback) callbackValue else actual
+        HookLog.w(id, "回读发现回写/回滚：期望 $value，实际 $real，重试一次并按实际值上报（$reason）")
+        if (real != null && real in Config.EFFECT_VALUES) reportEffect(real)
         val l = listener
         if (l != null) {
             execute(
@@ -844,12 +840,6 @@ class EffectSwitchEngine : EffectRule {
         }
     }
 
-    /**
-     * 目标应用明确拒绝（`onPreferenceChange` 返回 false）。
-     *
-     * 不能当成功：不改控件、不上报、不推进 applied；目标进队列等重试。
-     * 与异常失败保持一致，保留 `appliedDevice` 为空，避免后续事件被误判成"设备未变"。
-     */
     private fun onApplyRejected(context: Context, p: Any, value: String, reason: String) {
         appliedDevice = ""
         appliedValue = null
@@ -998,8 +988,8 @@ class EffectSwitchEngine : EffectRule {
         runCatching { LiveConfig.diagnostic(ctx) }
         if (!RemotePrefs.bool(ctx, PrefKeys.ENABLED, true)) return
 
-        // 入口失效且排队等待中：按开关决定是否尝试拉起目标设置页
-        runCatching { maybeWakeEntry(ctx) }
+        // 入口失效且排队等待中：静默尝试恢复（直写偏好 + 刷新广播，不启动界面）
+        runCatching { maybeSilentRecover(ctx) }
 
         // 走 provider 读实时值：XSharedPreferences 的缓存会让长驻进程看不到新命令
         val raw = RemotePrefs.string(ctx, PrefKeys.CMD_SLOT, "")
@@ -1172,6 +1162,9 @@ class EffectSwitchEngine : EffectRule {
      * 仅在入口为空/失效时调用；只动应用私有 SP，不碰系统设置。
      */
     private fun fallbackWrite(context: Context, value: String, reason: String): Boolean {
+        if (!RemotePrefs.bool(context, PrefKeys.AUTO_WAKE_ENTRY, true)) return false
+        val now = System.currentTimeMillis()
+        if (value == lastFallbackValue && now - lastFallbackAt < FALLBACK_THROTTLE_MS) return false
         val name = prefStoreName ?: fallbackStoreName(context) ?: return false
         return runCatching {
             val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
@@ -1182,47 +1175,21 @@ class EffectSwitchEngine : EffectRule {
                     Intent(Config.REFRESH_ACTION).setPackage(Config.TARGET_PACKAGES.first())
                 )
             }
+            lastFallbackAt = now
+            lastFallbackValue = value
             HookLog.i("Cal", "$value（engine:fallback-sp, old=$old, store=$name, $reason）")
             true
         }.getOrDefault(false)
     }
 
     /**
-     * 入口失效且目标排队等待超过阈值时，按设置开关尝试拉起目标设置页（auto_wake_entry，默认关）。
-     * 系统可能拦截后台启动 Activity，失败只记日志。
+     * 入口失效且目标排队时，静默尝试恢复：只直写目标应用偏好 + 刷新广播，
+     * 不启动任何 Activity、不弹界面。由 pollCommand 每 2 秒调用，内部有节流。
      */
-    private fun maybeWakeEntry(context: Context) {
-        if (pref != null && listener != null) {
-            entryWaitSince = 0L
-            return
-        }
-        if (!RemotePrefs.bool(context, PrefKeys.AUTO_WAKE_ENTRY, true)) return
-        val pending = desiredValue != null
-        val delayMs = if (pending) WAKE_DELAY_MS else WAKE_IDLE_DELAY_MS
-        val throttleMs = if (pending) WAKE_THROTTLE_MS else WAKE_IDLE_THROTTLE_MS
-        val now = System.currentTimeMillis()
-        if (entryWaitSince == 0L) {
-            entryWaitSince = now
-            return
-        }
-        if (now - entryWaitSince < delayMs) return
-        if (now - lastWakeAt < throttleMs) return
-        val waited = now - entryWaitSince
-        lastWakeAt = now
-        entryWaitSince = 0L
-        HookLog.i(
-            id,
-            "切换入口失效超过 ${waited / 1000}s，尝试拉起目标设置页" +
-                "（desired=${desiredValue ?: "-"}）"
-        )
-        runCatching {
-            val intent = Intent()
-                .setClassName(Config.TARGET_PACKAGES.first(), Config.TARGET_MAIN_ACTIVITY)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-        }.onFailure {
-            HookLog.w(id, "拉起目标设置页失败：${it.javaClass.simpleName}: ${it.message}")
-        }
+    private fun maybeSilentRecover(context: Context) {
+        if (pref != null && listener != null) return
+        val target = desiredValue ?: return
+        fallbackWrite(context, target, "silent-recover")
     }
 
     private fun state(context: Context) =

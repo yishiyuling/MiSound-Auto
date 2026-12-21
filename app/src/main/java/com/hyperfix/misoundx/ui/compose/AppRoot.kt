@@ -170,15 +170,6 @@ fun AppRoot(activity: ComponentActivity, state: AppState) {
             onDispose { LogRepo.removeListener(listener) }
         }
 
-        // 入口未就绪（含目标进程失活）时自动拉起目标设置页：每次前台会话一次，需开关开启
-        LaunchedEffect(state.hookReady, state.switchAutoWake) {
-            if (state.switchAutoWake && state.hookReady == false && !state.autoWokeThisSession) {
-                delay(1_200L)
-                state.autoWokeThisSession = true
-                state.openTargetSettings()
-            }
-        }
-
         // 命令回执：实际档位到达即解锁按钮；超时兜底，避免按钮永久禁用
         LaunchedEffect(state.pending, state.effect, state.spatial) {
             val payload = state.pending ?: return@LaunchedEffect
