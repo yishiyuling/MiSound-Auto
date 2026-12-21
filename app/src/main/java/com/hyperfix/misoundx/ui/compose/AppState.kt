@@ -327,24 +327,11 @@ class AppState(private val activity: ComponentActivity) {
         else -> value
     }
 
-    /** 抓取运行日志到剪贴板 */
-    fun captureLog() {
-        val entries: List<LogEntry> = LogRepo.snapshot()
-        if (entries.isEmpty()) {
-            toast(activity.getString(R.string.toast_log_empty))
-            return
-        }
-        copyText(
-            "misoundx-log",
-            entries.joinToString("\n") { it.render() },
-            activity.getString(R.string.toast_log_captured, entries.size)
-        )
-    }
-
     /**
-     * 复制诊断快照：版本 / 目标 / 档位 / 开关 / 设备列表 / 运行日志。
+     * 复制诊断快照：版本 / 目标 / 档位 / 开关 / 设备列表 / 完整运行日志。
      *
-     * 与 [captureLog] 的区别：不只是日志，还带当前状态，反馈偶发问题时不用再口头描述界面。
+     * 已包含原「抓取日志」的全部内容，是唯一的导出入口；反馈偶发问题时
+     * 不用再口头描述界面状态。
      */
     fun captureDiagnostics() {
         val sb = StringBuilder()

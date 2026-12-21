@@ -13,7 +13,7 @@
     6. 自定义壁纸相关残留为 0
     7. Kotlin 注释中无会导致 unclosed comment 的 /* 路径通配
     8. 仓库中不含构建产物
-    9. 切换链路与设备锁定关键不变量（P0-P7）仍在
+    9. 切换链路、设备锁定与界面去重关键不变量（P0-P8）仍在
 """
 
 from __future__ import annotations
@@ -217,6 +217,8 @@ logrepo_text = read(JAVA / "com/hyperfix/misoundx/core/LogRepo.kt")
 approot_text = read(JAVA / "com/hyperfix/misoundx/ui/compose/AppRoot.kt")
 remote_text = read(JAVA / "com/hyperfix/misoundx/core/RemotePrefs.kt")
 strings_text = read(RES / "values" / "strings.xml")
+about_text = read(JAVA / "com/hyperfix/misoundx/ui/compose/AboutScreen.kt")
+settings_text = read(JAVA / "com/hyperfix/misoundx/ui/compose/SettingsScreen.kt")
 
 invariants = {
     "P0-1 被拒不当成功": "onApplyRejected" in engine_text,
@@ -257,9 +259,12 @@ invariants = {
     "P7-6 设备列表过滤畸形条目": "it.contains('|')" in appstate_text,
     "P7-7 布尔配置读取收敛": "fun readBool(" in remote_text,
     "P7-8 解锁丢弃过期锁定目标": "丢弃过期的锁定目标" in engine_text,
+    "P8-1 诊断导出单一入口": "captureLog" not in appstate_text and "captureLog" not in about_text and "captureDiagnostics" in about_text,
+    "P8-2 锁定按钮独立文案": all(k in settings_text for k in ("lock_btn_misound", "lock_btn_dolby", "lock_btn_none")),
+    "P8-3 恢复入口语义区分": "手动打开音质音效页" in strings_text and "自动静默恢复" in strings_text,
 }
 missing_inv = [k for k, ok in invariants.items() if not ok]
-check("9. 切换链路与设备锁定不变量（P0-P7）", not missing_inv,
+check("9. 切换链路、设备锁定与界面去重不变量（P0-P8）", not missing_inv,
       f"缺失 {len(missing_inv)}: {', '.join(missing_inv)}" if missing_inv
       else f"{len(invariants)} 项全在")
 

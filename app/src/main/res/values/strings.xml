@@ -19,7 +19,7 @@
     <string name="entry_ready_unknown">未知</string>
     <string name="entry_recover_hint">切换入口未就绪：打开一次「音质音效」页即可恢复自动切换</string>
     <string name="stale_hint">目标应用已失活或未运行：点此打开「音质音效」</string>
-    <string name="action_open_target">打开音质音效页</string>
+    <string name="action_open_target">手动打开音质音效页</string>
     <string name="toast_open_failed">无法打开：%1$s</string>
 
     <string name="status_never">未检测到注入</string>
@@ -58,11 +58,14 @@
 
     <!-- 按设备锁定档位 -->
     <string name="section_device_lock">设备档位锁定</string>
-    <string name="device_lock_hint">为扬声器或每台蓝牙设备固定档位；连上即生效，手动切换只在本次有效；点「解锁」恢复自动规则</string>
+    <string name="device_lock_hint">为扬声器或每台蓝牙设备固定档位（与主页的临时切换不同）；连上即生效，手动切换只在本次有效；点「解锁」恢复自动规则</string>
     <string name="device_lock_speaker">扬声器 / 外放</string>
     <string name="device_lock_empty">还没有记录到设备，连接一次蓝牙耳机后会出现在这里</string>
     <string name="device_lock_current">当前</string>
     <string name="device_lock_clear">解锁</string>
+    <string name="lock_btn_misound">锁定小米</string>
+    <string name="lock_btn_dolby">锁定杜比</string>
+    <string name="lock_btn_none">锁定原声</string>
 
     <string name="version_fmt">v%1$s · 目标 %2$s</string>
     <string name="nav_about">关于</string>
@@ -72,23 +75,18 @@
     <string name="about_engine_value">偏好回调（不写系统设置）</string>
     <string name="about_placeholder">模块状态、档位切换与日志抓取入口都集中在对应的页面。</string>
     <string name="about_diag">导出诊断信息</string>
-    <string name="about_diag_sub">复制状态快照、设备列表与运行日志，便于反馈问题</string>
+    <string name="about_diag_sub">复制状态快照、设备列表与完整运行日志，便于反馈问题</string>
     <string name="about_diag_action">导出</string>
     <string name="toast_diag_captured">已复制诊断信息</string>
-    <string name="about_capture_log">抓取日志</string>
-    <string name="about_capture_log_sub">复制运行日志到剪贴板，便于反馈问题</string>
-    <string name="about_capture_action">抓取</string>
     <string name="about_github">项目仓库</string>
     <string name="about_github_sub">在 GitHub 查看源码与发布</string>
     <string name="about_github_action">打开</string>
-    <string name="toast_log_captured">已复制 %1$d 条日志</string>
-    <string name="toast_log_empty">暂无日志可抓取</string>
     <string name="section_state">状态</string>
     <string name="section_general">通用</string>
     <string name="switch_hz">优先高刷新率</string>
     <string name="switch_hz_sub">仅本窗口申请，系统可覆盖</string>
-    <string name="switch_auto_wake">入口失效时静默尝试恢复</string>
-    <string name="switch_auto_wake_sub">不打开界面：直写目标应用偏好并发送刷新广播（默认开启）</string>
+    <string name="switch_auto_wake">入口失效时自动静默恢复</string>
+    <string name="switch_auto_wake_sub">不打开界面：后台直写目标应用偏好并发送刷新广播（与主页手动打开互补，默认开启）</string>
     <string name="state_on">开</string>
     <string name="state_off">关</string>
 </resources>

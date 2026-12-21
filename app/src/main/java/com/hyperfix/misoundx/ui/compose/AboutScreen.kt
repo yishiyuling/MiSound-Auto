@@ -23,7 +23,9 @@ import com.hyperfix.misoundx.Config
 import com.hyperfix.misoundx.R
 
 /**
- * 关于页：版本 / 目标应用 / 接管方式 + 抓取日志 + 项目仓库。
+ * 关于页：版本 / 目标应用 / 接管方式 + 诊断导出 + 项目仓库。
+ *
+ * 诊断导出已包含完整运行日志，不再单独提供「抓取日志」入口（避免功能重叠）。
  */
 @Composable
 fun AboutScreen(state: AppState) {
@@ -56,14 +58,6 @@ fun AboutScreen(state: AppState) {
             summary = stringResource(R.string.about_diag_sub),
             action = stringResource(R.string.about_diag_action)
         ) { state.captureDiagnostics() }
-
-        Spacer(Modifier.height(12.dp))
-
-        ActionCard(
-            title = stringResource(R.string.about_capture_log),
-            summary = stringResource(R.string.about_capture_log_sub),
-            action = stringResource(R.string.about_capture_action)
-        ) { state.captureLog() }
 
         Spacer(Modifier.height(12.dp))
 

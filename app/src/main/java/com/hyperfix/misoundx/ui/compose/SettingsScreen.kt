@@ -186,7 +186,7 @@ private fun DeviceLockRow(device: DeviceRow, state: AppState) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             SelectButton(
-                label = stringResource(R.string.btn_misound),
+                label = stringResource(R.string.lock_btn_misound),
                 selected = device.locked == Config.EFFECT_MISOUND,
                 enabled = true,
                 compact = true,
@@ -194,7 +194,7 @@ private fun DeviceLockRow(device: DeviceRow, state: AppState) {
             ) { state.setLock(device.id, Config.EFFECT_MISOUND) }
 
             SelectButton(
-                label = stringResource(R.string.btn_dolby),
+                label = stringResource(R.string.lock_btn_dolby),
                 selected = device.locked == Config.EFFECT_DOLBY,
                 enabled = true,
                 compact = true,
@@ -202,7 +202,7 @@ private fun DeviceLockRow(device: DeviceRow, state: AppState) {
             ) { state.setLock(device.id, Config.EFFECT_DOLBY) }
 
             SelectButton(
-                label = stringResource(R.string.btn_none),
+                label = stringResource(R.string.lock_btn_none),
                 selected = device.locked == Config.EFFECT_NONE,
                 enabled = true,
                 compact = true,
