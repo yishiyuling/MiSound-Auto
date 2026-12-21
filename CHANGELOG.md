@@ -2,6 +2,24 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.36.0（versionCode 41）
+
+针对"设置页退出 / 目标失活后无法自动切换"的入口自愈与兜底：
+
+- 入口就绪上报：Hook 在捕获/清理 pref 时经 `Ipc.reportReady` → `LogRepo.hookReady` 上报；
+  主页状态卡新增「切换入口：就绪 / 未就绪 / 未知」
+- 一键恢复：入口未就绪或目标应用失活（心跳 > 3 分钟）时，主页显示提示卡与「打开音质音效页」按钮
+  （`AppState.openTargetSettings`，前台启动）
+- 延迟清理入口：`onPreferenceDetached` 不再立即清空 pref/listener，改为 `prefStale` 标记；
+  apply 先试，真抛 not attached 才清理并上报未就绪
+- 回到设置页补执行：`SettingsActivityProbe.onResume` 调 `engine.onSettingsResumed()` → `flushDesired`
+- 自动拉起（默认关）：`auto_wake_entry` 开关；入口失效且排队等待 ≥8 秒时尝试
+  `startActivity(HeadsetSettingsActivity)`，节流 30 秒
+- 无 UI 兜底：入口为空时尝试直写目标应用偏好（`effect_selection`）+ 发送
+  `miui.intent.action.ACTION_AUDIO_EFFECT_REFRESH` 广播（`fallbackWrite`）
+- `verify_repo.py` 不变量扩展至 P0–P5（26 条）
+- 版本 0.35.0(40) → 0.36.0(41)
+
 ## v0.35.0（versionCode 40）
 
 功能盘点后的代码清理与设置页补全：

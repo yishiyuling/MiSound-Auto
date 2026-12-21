@@ -136,6 +136,18 @@ object Ipc {
         }
     }
 
+    /** 上报 Hook 侧"切换入口（pref/listener）是否就绪" */
+    fun reportReady(context: Context?, ready: Boolean) {
+        val ctx = context ?: return
+        runCatching {
+            val extras = Bundle().apply {
+                putString("token", RemotePrefs.token())
+                putBoolean("value", ready)
+            }
+            ctx.contentResolver.call(URI, "setReady", null, extras)
+        }
+    }
+
     /**
      * 上报目标应用里沉浸声的实际开关状态。
      *

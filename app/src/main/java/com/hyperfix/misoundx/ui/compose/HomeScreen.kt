@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.hyperfix.misoundx.Config
 import com.hyperfix.misoundx.R
+import com.hyperfix.misoundx.ui.UiMetrics
 
 /**
  * 主页：状态卡 + 切换卡。
@@ -42,6 +44,13 @@ fun HomeScreen(state: AppState) {
     // 回执未到（pending 非空）期间禁用全部档位/沉浸声按钮：
     // 2 秒命令槽只执行最后一次点击，避免连点导致"点了 A 却执行 B"
     val canSwitch = enabled && state.pending == null
+
+    val entryText = when (state.hookReady) {
+        true -> stringResource(R.string.entry_ready_yes)
+        false -> stringResource(R.string.entry_ready_no)
+        null -> stringResource(R.string.entry_ready_unknown)
+    }
+    val stale = state.heartbeatAgeMs < 0 || state.heartbeatAgeMs > UiMetrics.HEARTBEAT_STALE_MS
 
     Column(
         modifier = Modifier
@@ -60,6 +69,30 @@ fun HomeScreen(state: AppState) {
             InfoRow(stringResource(R.string.row_target), state.target.ifEmpty { "-" })
             InfoRow(stringResource(R.string.row_rules), status?.rulesText ?: "-")
             InfoRow(stringResource(R.string.row_last_write), status?.lastWriteText ?: "-")
+            InfoRow(stringResource(R.string.row_entry), entryText)
+        }
+
+        // 入口未就绪或目标应用失活：给出一条可点击的恢复提示
+        if (state.hookReady == false || stale) {
+            Spacer(Modifier.height(12.dp))
+            SectionCard {
+                Text(
+                    text = if (stale) {
+                        stringResource(R.string.stale_hint)
+                    } else {
+                        stringResource(R.string.entry_recover_hint)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = { state.openTargetSettings() }) {
+                    Text(
+                        text = stringResource(R.string.action_open_target),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
         }
 
         SectionHeader(stringResource(R.string.section_test))

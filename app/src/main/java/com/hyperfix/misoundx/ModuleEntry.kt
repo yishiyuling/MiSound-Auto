@@ -40,6 +40,7 @@ class ModuleEntry : IXposedHookLoadPackage {
             val engine = EffectSwitchEngine()
 
             probe.bindObserver(observer)
+            probe.bindEngine(engine)
             prefHook.bindEngine(engine)
             AppInitHook.bindProbe(probe)
             AppInitHook.bindObserver(observer)

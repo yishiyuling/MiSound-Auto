@@ -97,6 +97,12 @@ class EffectSwitchEngine : EffectRule {
          */
         const val REJECT_BACKOFF_MS = 30_000L
 
+        /** 自动拉起设置页：入口失效持续该时长后尝试（需开关 auto_wake_entry） */
+        const val WAKE_DELAY_MS = 8_000L
+
+        /** 自动拉起的节流间隔 */
+        const val WAKE_THROTTLE_MS = 30_000L
+
         /** 设备标识"无输出"（与档位 none 同值但语义不同，避免与 Config.EFFECT_NONE 混淆） */
         const val DEV_ID_NONE = "none"
         const val CLS_BLUETOOTH = "蓝牙"
@@ -212,6 +218,18 @@ class EffectSwitchEngine : EffectRule {
     @Volatile
     private var justAppliedUntil = 0L
 
+    /** 偏好从界面移除后的"待验证"标记：不立刻清空，apply 先试，失败再清理 */
+    @Volatile
+    private var prefStale = false
+
+    /** 目标应用档位偏好所在的 SharedPreferences 名（直写兜底用） */
+    @Volatile
+    private var prefStoreName: String? = null
+
+    /** 自动拉起设置页：入口等待起点与上次拉起时间 */
+    private var entryWaitSince = 0L
+    private var lastWakeAt = 0L
+
     /**
      * 设备锁定配置的三态读取结果。
      *
@@ -265,9 +283,12 @@ class EffectSwitchEngine : EffectRule {
                 allowedValues = null
             }
             pref = preference
+            prefStale = false
             probeAllowedValues(preference)
+            cacheStoreName(preference)
         }
         if (changeListener != null) listener = changeListener
+        if (pref != null && listener != null) reportReady(true)
 
         if (firstCapture && pref != null && listener != null) {
             HookLog.i(id, "切换入口已就绪，补执行排队目标")
@@ -387,11 +408,17 @@ class EffectSwitchEngine : EffectRule {
     fun onPreferenceDetached(preference: Any?) {
         if (preference == null) return
         if (pref === preference) {
-            pref = null
-            listener = null
-            allowedValues = null
-            HookLog.d(id, "档位偏好已从界面移除，清理引用")
+            // 不立即清空：onDetachedFromHierarchy 发生在 view 销毁，Fragment 可能仍 attached。
+            // 标记 stale，apply 时先试；真抛 not attached 才在 onApplyFailure 里清理并上报未就绪。
+            prefStale = true
+            HookLog.d(id, "档位偏好已从界面移除，标记为待验证（保留引用）")
         }
+    }
+
+    /** 设置页回到前台（SettingsActivityProbe 调用）：无论是否首次捕获，都补执行排队目标 */
+    fun onSettingsResumed() {
+        HookLog.d(id, "设置页回到前台，补执行排队目标")
+        main.post { flushDesired("resume") }
     }
 
     /** 由 PreferenceChangeHook 捕获 spatial_audio_switch 时调用 */
@@ -438,6 +465,7 @@ class EffectSwitchEngine : EffectRule {
         if (attached) return
         attached = true
         restoreApplied(context)
+        reportReady(false)
         runCatching { registerReceiver(context) }
             .onFailure { HookLog.w(id, "注册设备广播失败：${it.javaClass.simpleName}") }
         main.postDelayed(cmdPoll, CMD_POLL_MS)
@@ -666,6 +694,19 @@ class EffectSwitchEngine : EffectRule {
         val p = pref
         val l = listener
         if (p == null || l == null) {
+            // 无 UI 入口：先尝试直写目标应用偏好 + 刷新广播（兜底），失败才排队
+            if (fallbackWrite(context, actual, reason)) {
+                appliedDevice = devId
+                appliedValue = actual
+                appliedLock = lockValue
+                lastSwitchAt = System.currentTimeMillis()
+                justAppliedUntil = lastSwitchAt + APPLY_QUIET_MS
+                clearDesired()
+                persistApplied(context)
+                reportEffect(actual)
+                handleSpatial(context, actual, reason)
+                return
+            }
             HookLog.w(
                 id,
                 "切换入口未就绪（pref=${p != null}, listener=${l != null}），" +
@@ -676,6 +717,7 @@ class EffectSwitchEngine : EffectRule {
             scheduleRetry(reason)
             return
         }
+        if (prefStale) HookLog.d(id, "入口处于待验证状态（页面已关闭），先尝试执行（$reason）")
         main.post { execute(context, p, l, actual, reason, devId, lockValue) }
     }
 
@@ -852,6 +894,8 @@ class EffectSwitchEngine : EffectRule {
             pref = null
             listener = null
             allowedValues = null
+            prefStale = false
+            reportReady(false)
             HookLog.w(id, "切换入口已失效（Fragment 已销毁），清理后等待重新捕获")
         }
 
@@ -949,6 +993,9 @@ class EffectSwitchEngine : EffectRule {
         // 感知到用户在 UI 里拨动的开关，并及时输出"详细日志 → 开/关"的可见日志
         runCatching { LiveConfig.diagnostic(ctx) }
         if (!RemotePrefs.bool(ctx, PrefKeys.ENABLED, true)) return
+
+        // 入口失效且排队等待中：按开关决定是否尝试拉起目标设置页
+        runCatching { maybeWakeEntry(ctx) }
 
         // 走 provider 读实时值：XSharedPreferences 的缓存会让长驻进程看不到新命令
         val raw = RemotePrefs.string(ctx, PrefKeys.CMD_SLOT, "")
@@ -1078,6 +1125,95 @@ class EffectSwitchEngine : EffectRule {
     }
 
     // ---------- 存储 ----------
+
+    // ---------- 入口自愈与直写兜底 ----------
+
+    /** 上报切换入口是否就绪（pref/listener 都已捕获） */
+    private fun reportReady(ready: Boolean) {
+        runCatching { Ipc.reportReady(HookEnv.context(), ready) }
+    }
+
+    /** 从捕获到的 Preference 读取它所属的 SharedPreferences 名（直写兜底用） */
+    private fun cacheStoreName(preference: Any) {
+        if (prefStoreName != null) return
+        runCatching {
+            val pm = HookDsl.callMethod(preference, "getPreferenceManager") ?: return
+            val name = HookDsl.callMethod(pm, "getSharedPreferencesName") as? String
+            if (!name.isNullOrEmpty()) {
+                prefStoreName = name
+                HookLog.i(id, "档位偏好存储：$name")
+            }
+        }
+    }
+
+    /** 兜底定位目标应用保存档位的 SharedPreferences（未捕获过 pref 时尝试默认名） */
+    private fun fallbackStoreName(context: Context): String? {
+        prefStoreName?.let { return it }
+        val candidates = listOf(
+            context.packageName + "_preferences",
+            "com.miui.misound_preferences"
+        )
+        for (name in candidates.distinct()) {
+            val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+            if (sp.contains(Config.EFFECT_KEY)) {
+                prefStoreName = name
+                return name
+            }
+        }
+        return null
+    }
+
+    /**
+     * 无 UI 入口时的兜底：直写目标应用偏好里的档位并发送刷新广播，催目标应用重读。
+     * 仅在入口为空/失效时调用；只动应用私有 SP，不碰系统设置。
+     */
+    private fun fallbackWrite(context: Context, value: String, reason: String): Boolean {
+        val name = prefStoreName ?: fallbackStoreName(context) ?: return false
+        return runCatching {
+            val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+            val old = sp.getString(Config.EFFECT_KEY, null)
+            sp.edit().putString(Config.EFFECT_KEY, value).commit()
+            runCatching {
+                context.sendBroadcast(
+                    Intent(Config.REFRESH_ACTION).setPackage(Config.TARGET_PACKAGES.first())
+                )
+            }
+            HookLog.i("Cal", "$value（engine:fallback-sp, old=$old, store=$name, $reason）")
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 入口失效且目标排队等待超过阈值时，按设置开关尝试拉起目标设置页（auto_wake_entry，默认关）。
+     * 系统可能拦截后台启动 Activity，失败只记日志。
+     */
+    private fun maybeWakeEntry(context: Context) {
+        if (desiredValue == null || (pref != null && listener != null)) {
+            entryWaitSince = 0L
+            return
+        }
+        if (!RemotePrefs.bool(context, PrefKeys.AUTO_WAKE_ENTRY, false)) return
+        val now = System.currentTimeMillis()
+        if (entryWaitSince == 0L) {
+            entryWaitSince = now
+            return
+        }
+        if (now - entryWaitSince < WAKE_DELAY_MS) return
+        if (now - lastWakeAt < WAKE_THROTTLE_MS) return
+        lastWakeAt = now
+        HookLog.i(
+            id,
+            "切换入口失效超过 ${(now - entryWaitSince) / 1000}s，尝试拉起目标设置页（$desiredValue）"
+        )
+        runCatching {
+            val intent = Intent()
+                .setClassName(Config.TARGET_PACKAGES.first(), Config.TARGET_MAIN_ACTIVITY)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }.onFailure {
+            HookLog.w(id, "拉起目标设置页失败：${it.javaClass.simpleName}: ${it.message}")
+        }
+    }
 
     private fun state(context: Context) =
         context.getSharedPreferences(STATE_FILE, Context.MODE_PRIVATE)

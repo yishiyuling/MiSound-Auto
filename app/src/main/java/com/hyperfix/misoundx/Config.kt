@@ -8,7 +8,7 @@ package com.hyperfix.misoundx
  */
 object Config {
 
-    const val VERSION = "0.35.0"
+    const val VERSION = "0.36.0"
 
     /** 项目仓库地址（关于页「项目仓库」按钮跳转） */
     const val REPO_URL = "https://github.com/yishiyuling/MiSound-Auto"
@@ -67,6 +67,9 @@ object Config {
      * 实测日志里出现过 `spatial_audio_switch → true`，是 Boolean 型 Preference。
      */
     const val SPATIAL_KEY = "spatial_audio_switch"
+
+    /** 目标应用自己的刷新广播：直写偏好兜底后用它催目标应用重读 */
+    const val REFRESH_ACTION = "miui.intent.action.ACTION_AUDIO_EFFECT_REFRESH"
 
     /** 手动命令槽中"沉浸声 开/关"的 payload（UI 写、Hook 解析） */
     const val CMD_SPATIAL_ON = "spatial:on"

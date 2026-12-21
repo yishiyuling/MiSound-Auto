@@ -91,6 +91,12 @@ class LogProvider : ContentProvider() {
                 out.putBoolean("ok", true)
             }
 
+            // Hook 侧上报"切换入口是否就绪"（pref/listener 是否已捕获且有效）
+            "setReady" -> {
+                LogRepo.setHookReady(extras?.getBoolean("value", false) ?: false)
+                out.putBoolean("ok", true)
+            }
+
             // Hook 侧上报它**实际读到**的「详细日志」开关值，供 UI 回显"是否真的生效"
             "setDiag" -> {
                 LogRepo.setHookDiag(extras?.getBoolean("value", true) ?: true)

@@ -23,7 +23,7 @@ import com.hyperfix.misoundx.Config
 import com.hyperfix.misoundx.R
 
 /**
- * 设置页：六个开关 + 设备档位锁定。
+ * 设置页：七个开关 + 设备档位锁定。
  *
  * 开关读写仍走 Prefs，与 Hook 侧共享同一份偏好；
  * 设备锁定写 `device_lock_<id>`，Hook 侧经 provider 实时读取。
@@ -86,6 +86,13 @@ fun SettingsScreen(state: AppState) {
                 summary = stringResource(R.string.switch_hz_sub),
                 checked = state.switchHz
             ) { state.updateSwitchHz(it) }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            SwitchRow(
+                title = stringResource(R.string.switch_auto_wake),
+                summary = stringResource(R.string.switch_auto_wake_sub),
+                checked = state.switchAutoWake
+            ) { state.updateSwitchAutoWake(it) }
         }
 
         SectionHeader(stringResource(R.string.section_device_lock))

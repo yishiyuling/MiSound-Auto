@@ -13,7 +13,7 @@
     6. 自定义壁纸相关残留为 0
     7. Kotlin 注释中无会导致 unclosed comment 的 /* 路径通配
     8. 仓库中不含构建产物
-    9. 切换链路关键不变量（P0-P4）仍在
+    9. 切换链路关键不变量（P0-P5）仍在
 """
 
 from __future__ import annotations
@@ -205,12 +205,15 @@ for pattern in ("**/*.class", "**/*.apk", "**/*.dex", "**/res.zip", "**/*.pyc"):
 check("8. 源码区无构建产物", not artifacts,
       f"{len(artifacts)} 个: {', '.join(artifacts[:10])}" if artifacts else "0 个")
 
-# ---------------------------------------------------------------- 9. 切换链路不变量（P0-P4）
+# ---------------------------------------------------------------- 9. 切换链路不变量（P0-P5）
 engine_text = read(JAVA / "com/hyperfix/misoundx/hook/EffectSwitchEngine.kt")
 hook_text = read(JAVA / "com/hyperfix/misoundx/hook/PreferenceChangeHook.kt")
 ipc_text = read(JAVA / "com/hyperfix/misoundx/core/Ipc.kt")
 audio_text = read(JAVA / "com/hyperfix/misoundx/hook/AudioProbe.kt")
 metrics_text = read(JAVA / "com/hyperfix/misoundx/ui/UiMetrics.kt")
+appstate_text = read(JAVA / "com/hyperfix/misoundx/ui/compose/AppState.kt")
+home_text = read(JAVA / "com/hyperfix/misoundx/ui/compose/HomeScreen.kt")
+logrepo_text = read(JAVA / "com/hyperfix/misoundx/core/LogRepo.kt")
 
 invariants = {
     "P0-1 被拒不当成功": "onApplyRejected" in engine_text,
@@ -231,10 +234,17 @@ invariants = {
     "P4-1 记忆来源判定": "fromUser" in engine_text and "fromUser" in hook_text,
     "P4-2 APK 门禁脚本": (ROOT / "tests" / "verify_apk.py").exists(),
     "P4-3 废弃构建链已移除": not (ROOT / "tools" / "build_apk.sh").exists(),
-    "P4-4 诊断导出": "captureDiagnostics" in read(JAVA / "com/hyperfix/misoundx/ui/compose/AppState.kt"),
+    "P4-4 诊断导出": "captureDiagnostics" in appstate_text,
+    "P5-1 入口就绪上报": "reportReady" in engine_text and "setHookReady" in logrepo_text,
+    "P5-2 延迟清理入口": "prefStale" in engine_text,
+    "P5-3 自动拉起设置页": "maybeWakeEntry" in engine_text,
+    "P5-4 设置页恢复补执行": "onSettingsResumed" in engine_text,
+    "P5-5 直写偏好兜底": "fallbackWrite" in engine_text,
+    "P5-6 一键恢复入口": "openTargetSettings" in appstate_text,
+    "P5-7 入口状态显示": "row_entry" in home_text,
 }
 missing_inv = [k for k, ok in invariants.items() if not ok]
-check("9. 切换链路不变量（P0-P4）", not missing_inv,
+check("9. 切换链路不变量（P0-P5）", not missing_inv,
       f"缺失 {len(missing_inv)}: {', '.join(missing_inv)}" if missing_inv
       else f"{len(invariants)} 项全在")
 

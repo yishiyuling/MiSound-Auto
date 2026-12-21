@@ -7,7 +7,7 @@
 基于 **LSPosed** 的小米「音质音效」接管模块
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.35.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.36.0-green.svg)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Android%208%2B-lightgrey.svg)](#快速开始)
 [![LSPosed](https://img.shields.io/badge/LSPosed-module-orange.svg)](#快速开始)
 
@@ -17,7 +17,7 @@
 
 接管目标应用 `com.miui.misound` 的音效档位读写，提供状态监测、档位切换、蓝牙联动、按设备锁定档位与运行日志抓取。界面基于 **Jetpack Compose + Material3**，配色与圆角对齐澎湃 OS 4（HyperOS 4）设计规范。
 
-> 当前版本：**v0.35.0**（versionCode 40）｜UI：Jetpack Compose + Material3
+> 当前版本：**v0.36.0**（versionCode 41）｜UI：Jetpack Compose + Material3
 > 目标应用：`com.miui.misound`（仅注入该进程，**不碰 system_server**）
 > 许可：[Apache-2.0](LICENSE)
 
@@ -177,6 +177,7 @@ Provider authority     : com.hyperfix.misoundx.logs
 | [设备锁定稳定性优化](docs/08-设备锁定稳定性优化.md) | v0.22.0 失败重试、锁定变更即时生效、三道闸 |
 | [整体迁移 Compose](docs/09-整体迁移Compose.md) | v0.30.0 View → Compose/Material3、构建系统迁移、踩坑记录 |
 | [切换链路稳定性修复](docs/10-切换链路稳定性修复.md) | v0.30.1–v0.34.0 P0–P4 根因、修复、验证 |
+| [入口失活自愈](docs/11-入口失活自愈.md) | v0.36.0 入口就绪上报、一键恢复、延迟清理、自动拉起、直写兜底 |
 
 ---
 

@@ -24,4 +24,7 @@ object UiMetrics {
 
     /** 请求的高刷新率 */
     const val PREFERRED_REFRESH_HZ = 120f
+
+    /** 心跳超过该时长视为目标应用已失活（进程被杀/冻结） */
+    const val HEARTBEAT_STALE_MS = 180_000L
 }

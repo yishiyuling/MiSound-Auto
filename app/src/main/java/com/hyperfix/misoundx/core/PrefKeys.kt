@@ -16,6 +16,8 @@ object PrefKeys {
     const val RULE_AUTO = "rule_auto"
     /** 优先高刷新率（只影响本窗口） */
     const val HIGH_REFRESH = "high_refresh"
+    /** 切换入口失效时自动拉起目标设置页（默认关） */
+    const val AUTO_WAKE_ENTRY = "auto_wake_entry"
 
     // ---------- 按设备锁定档位 ----------
     /** 已发现设备列表，格式 "id|名称,id|名称"（Hook 上报后累积，设置页读取渲染） */

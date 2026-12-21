@@ -13,6 +13,14 @@
     <string name="row_target">目标应用</string>
     <string name="row_rules">已装规则</string>
     <string name="row_last_write">最近切换</string>
+    <string name="row_entry">切换入口</string>
+    <string name="entry_ready_yes">就绪</string>
+    <string name="entry_ready_no">未就绪</string>
+    <string name="entry_ready_unknown">未知</string>
+    <string name="entry_recover_hint">切换入口未就绪：打开一次「音质音效」页即可恢复自动切换</string>
+    <string name="stale_hint">目标应用已失活或未运行：点此打开「音质音效」</string>
+    <string name="action_open_target">打开音质音效页</string>
+    <string name="toast_open_failed">无法打开：%1$s</string>
 
     <string name="status_never">未检测到注入</string>
     <string name="status_alive">运行中 · %1$s</string>
@@ -78,6 +86,8 @@
     <string name="section_general">通用</string>
     <string name="switch_hz">优先高刷新率</string>
     <string name="switch_hz_sub">仅本窗口申请，系统可覆盖</string>
+    <string name="switch_auto_wake">入口失效时自动拉起音质音效页</string>
+    <string name="switch_auto_wake_sub">等待 8 秒仍无法切换时尝试打开目标设置页（可能被系统拦截）</string>
     <string name="state_on">开</string>
     <string name="state_off">关</string>
 </resources>

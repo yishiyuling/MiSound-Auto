@@ -124,6 +124,8 @@ def main() -> int:
         "verifyApplied", "restoreApplied", "persistApplied", "probeAllowedValues",
         "rejectedBackoffUntil", "KEY_LAST_CMD", "justAppliedUntil", "verifyRestored",
         "fromUser", "captureDiagnostics",
+        "reportReady", "setHookReady", "prefStale", "maybeWakeEntry",
+        "fallbackWrite", "onSettingsResumed", "openTargetSettings",
     ]
     dex = b""
     try:

@@ -97,6 +97,18 @@ class AppState(private val activity: ComponentActivity) {
     var hookDiag by mutableStateOf<Boolean?>(null)
         private set
 
+    /** Hook 侧切换入口（pref/listener）是否就绪；null = 尚未上报 */
+    var hookReady by mutableStateOf<Boolean?>(null)
+        private set
+
+    /** 距上次心跳的毫秒数；-1 表示从未收到 */
+    var heartbeatAgeMs by mutableStateOf(-1L)
+        private set
+
+    /** 入口失效时是否允许自动拉起目标设置页 */
+    var switchAutoWake by mutableStateOf(false)
+        private set
+
     // ---------- 导航 ----------
 
     fun selectTab(index: Int) {
@@ -124,6 +136,7 @@ class AppState(private val activity: ComponentActivity) {
         switchSpatialRestore = sp.getBoolean(Config.PREF_SPATIAL_RESTORE, true)
         switchDiagnostic = Prefs.isDiagnosticEnabled(activity)
         switchHz = sp.getBoolean(PrefKeys.HIGH_REFRESH, true)
+        switchAutoWake = sp.getBoolean(PrefKeys.AUTO_WAKE_ENTRY, false)
         hookDiag = LogRepo.hookDiag()
     }
 
@@ -164,13 +177,21 @@ class AppState(private val activity: ComponentActivity) {
         if (value) applyRefreshRate()
     }
 
+    fun updateSwitchAutoWake(value: Boolean) {
+        switchAutoWake = value
+        Prefs.setBoolean(activity, PrefKeys.AUTO_WAKE_ENTRY, value)
+        note("自动拉起音质音效页 → ${onOff(value)}")
+    }
+
     private fun onOff(value: Boolean): String =
         activity.getString(if (value) R.string.state_on else R.string.state_off)
 
-    /** Hook 上报触发的快速刷新：只更新档位与沉浸声 */
+    /** Hook 上报触发的快速刷新：只更新档位、沉浸声与入口状态 */
     fun refreshEffect() {
         effect = LogRepo.currentEffect()
         spatial = LogRepo.spatialOn()
+        hookReady = LogRepo.hookReady()
+        heartbeatAgeMs = LogRepo.heartbeatAge()
         status = buildStatus()
     }
 
@@ -324,6 +345,7 @@ class AppState(private val activity: ComponentActivity) {
         sb.appendLine("version: v${Config.VERSION}")
         sb.appendLine("target: ${target.ifEmpty { "-" }}")
         sb.appendLine("effect: ${effect.ifEmpty { "-" }}  spatial=${spatial ?: "-"}")
+        sb.appendLine("entryReady: ${hookReady ?: "-"}  autoWake=$switchAutoWake")
         sb.appendLine(
             "switches: enabled=$switchEnabled auto=$switchAuto " +
                 "spatialLink=$switchSpatial restore=$switchSpatialRestore"
@@ -354,6 +376,17 @@ class AppState(private val activity: ComponentActivity) {
             cm.setPrimaryClip(ClipData.newPlainText(label, text))
             toast(toastMessage)
         }.onFailure { toast("复制失败：${it.javaClass.simpleName}") }
+    }
+
+    /** 打开目标应用的「音质音效」设置页：由前台用户点击触发，捕获入口后自动补执行队列 */
+    fun openTargetSettings() {
+        val intent = Intent()
+            .setClassName(Config.TARGET_PACKAGES.first(), Config.TARGET_MAIN_ACTIVITY)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { activity.startActivity(intent) }
+            .onFailure {
+                toast(activity.getString(R.string.toast_open_failed, it.javaClass.simpleName))
+            }
     }
 
     fun openGitHub() {

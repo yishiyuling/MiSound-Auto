@@ -24,9 +24,17 @@ class SettingsActivityProbe : EffectRule {
     @Volatile
     private var observer: EffectWriteObserver? = null
 
+    @Volatile
+    private var engine: EffectSwitchEngine? = null
+
     /** 由 ModuleEntry 注入，用来在设置页前台时开启值轮询 */
     fun bindObserver(o: EffectWriteObserver) {
         observer = o
+    }
+
+    /** 由 ModuleEntry 注入：设置页回到前台时补执行排队中的切换目标 */
+    fun bindEngine(e: EffectSwitchEngine) {
+        engine = e
     }
 
     override fun init(classLoader: ClassLoader) {
@@ -48,6 +56,8 @@ class SettingsActivityProbe : EffectRule {
                         report(ctx, "activity:$method")
                         // 观察者在 Application 阶段已注册；这里只补一次快照，便于对照
                         observer?.attach(ctx)
+                        // 回到设置页即视为入口恢复：无论是否首次捕获都补执行排队目标
+                        if (method == "onResume") engine?.onSettingsResumed()
                     }.onFailure {
                         HookLog.w(id, "回调异常：${it.javaClass.simpleName}")
                     }

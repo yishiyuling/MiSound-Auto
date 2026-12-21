@@ -24,6 +24,7 @@ object LogRepo {
     private const val KEY_SPATIAL = "current_spatial"
     private const val KEY_SPATIAL_AT = "spatial_at"
     private const val KEY_HOOK_DIAG = "hook_diag"
+    private const val KEY_HOOK_READY = "hook_ready"
     private const val KEY_HOOK_DIAG_AT = "hook_diag_at"
 
     private val lock = Any()
@@ -63,6 +64,10 @@ object LogRepo {
 
     @Volatile
     private var hookDiagAt = 0L
+
+    /** Hook 侧切换入口（pref/listener）是否就绪；null 表示尚未上报 */
+    @Volatile
+    private var hookReady: Boolean? = null
 
     fun attach(context: Context) {
         val base = context.applicationContext ?: context
@@ -209,6 +214,27 @@ object LogRepo {
     /** 上次诊断值上报时间；0 表示从未收到 */
     fun hookDiagAt(): Long = hookDiagAt
 
+    /**
+     * 记录 Hook 侧"切换入口是否就绪"（由 provider 上报）。
+     * 用于主页状态卡显示「切换入口：就绪/未就绪」，并持久化供模块进程重建后恢复。
+     */
+    fun setHookReady(ready: Boolean) {
+        if (hookReady == ready) return
+        hookReady = ready
+        val ctx = appContext
+        if (ctx != null) {
+            runCatching {
+                ctx.getSharedPreferences(BEAT_PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean(KEY_HOOK_READY, ready)
+                    .commit()
+            }
+        }
+        notifyListeners()
+    }
+
+    /** 切换入口是否就绪；null 表示尚未收到上报 */
+    fun hookReady(): Boolean? = hookReady
+
     fun addListener(listener: () -> Unit) {
         listeners.addIfAbsent(listener)
     }
@@ -232,6 +258,9 @@ object LogRepo {
             if (hookDiag == null && sp.contains(KEY_HOOK_DIAG)) {
                 hookDiag = sp.getBoolean(KEY_HOOK_DIAG, false)
                 hookDiagAt = sp.getLong(KEY_HOOK_DIAG_AT, 0L)
+            }
+            if (hookReady == null && sp.contains(KEY_HOOK_READY)) {
+                hookReady = sp.getBoolean(KEY_HOOK_READY, false)
             }
         }
         if (lastBeatAt != 0L && currentEffect.isNotEmpty()) return
