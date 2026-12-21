@@ -14,6 +14,7 @@ import com.hyperfix.misoundx.core.HookLog
 import com.hyperfix.misoundx.core.Ipc
 import com.hyperfix.misoundx.core.PrefKeys
 import com.hyperfix.misoundx.core.RemotePrefs
+import java.util.concurrent.Executors
 
 /**
  * 切换引擎（v0.22.0）—— 真正"切档位"的地方。
@@ -241,6 +242,15 @@ class EffectSwitchEngine : EffectRule {
 
     @Volatile
     private var lastCallbackAt = 0L
+
+    // ---------- B 方案：内部切档通道（主）+ A 直写偏好（默认降级） ----------
+
+    /** 框架 AudioEffectCenter 内部通道；所有反射/回读在工作线程执行 */
+    private val internalChannel = InternalEffectChannel()
+
+    private val internalExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "MiSoundAuto-Internal").apply { isDaemon = true }
+    }
 
     /**
      * 设备锁定配置的三态读取结果。
@@ -482,6 +492,12 @@ class EffectSwitchEngine : EffectRule {
         attached = true
         restoreApplied(context)
         reportReady(false)
+        // B 方案能力探测：可用则入口不再依赖设置页 Preference，直接上报就绪
+        val appCtx = context.applicationContext ?: context
+        internalExecutor.execute {
+            val ok = runCatching { internalChannel.probe(appCtx) }.getOrDefault(false)
+            if (ok) main.post { reportReady(true) }
+        }
         runCatching { registerReceiver(context) }
             .onFailure { HookLog.w(id, "注册设备广播失败：${it.javaClass.simpleName}") }
         main.postDelayed(cmdPoll, CMD_POLL_MS)
@@ -739,6 +755,134 @@ class EffectSwitchEngine : EffectRule {
             HookLog.w(id, "拒绝切换：$actual 不是合法档位（$reason）")
             return
         }
+        // B 方案主通道：内部音频 API 不依赖 Preference 页面；失败/不可用再走原偏好路径与 A 直写兜底
+        if (internalChannel.shouldTry()) {
+            val appCtx = context.applicationContext ?: context
+            internalExecutor.execute {
+                val result = runCatching { internalChannel.applyAndVerify(appCtx, actual) }
+                    .getOrElse { t ->
+                        InternalEffectChannel.Result.Mismatch(null, "ex:${t.javaClass.simpleName}")
+                    }
+                main.post {
+                    when (result) {
+                        is InternalEffectChannel.Result.Ok ->
+                            onInternalApplied(appCtx, actual, reason, devId, lockValue)
+                        is InternalEffectChannel.Result.Mismatch -> {
+                            HookLog.w(
+                                "B",
+                                "内部通道未生效（期望 $actual，实际 ${result.actual ?: "未知"}，${result.detail}），" +
+                                    "降级偏好/直写通道（$reason）"
+                            )
+                            executeFallback(appCtx, actual, reason, devId, lockValue)
+                        }
+                        InternalEffectChannel.Result.Unavailable -> {
+                            HookLog.d(id, "内部通道不可用，降级偏好/直写通道（$reason）")
+                            executeFallback(appCtx, actual, reason, devId, lockValue)
+                        }
+                    }
+                }
+            }
+            return
+        }
+        executeFallback(context, actual, reason, devId, lockValue)
+    }
+
+    /** B 方案成功（已回读确认）：推进 applied、同步偏好存储、上报与沉浸声联动 */
+    private fun onInternalApplied(
+        context: Context,
+        value: String,
+        reason: String,
+        devId: String,
+        lockValue: String?
+    ) {
+        appliedDevice = devId
+        appliedValue = value
+        appliedLock = lockValue
+        lastSwitchAt = System.currentTimeMillis()
+        justAppliedUntil = lastSwitchAt + APPLY_QUIET_MS
+        clearDesired()
+        persistApplied(context)
+
+        // 同步目标应用偏好存储：避免下次打开设置页读到旧值后回写旧档位
+        syncStoredEffect(context, value, reason)
+        reportEffect(value)
+        handleSpatial(context, value, reason)
+        HookLog.i("Cal", "$value（engine:$reason, accepted=true, channel=internal）")
+        main.postDelayed(
+            { verifyInternalApplied(context, value, reason, devId) },
+            VERIFY_DELAY_MS
+        )
+    }
+
+    /**
+     * B 方案执行后二次回读：若框架状态被外部改走，上报真实值、清 applied 并重新排队。
+     * 只做一次，不嵌套重试，避免循环。
+     */
+    private fun verifyInternalApplied(
+        context: Context,
+        value: String,
+        reason: String,
+        devId: String
+    ) {
+        if (appliedDevice != devId || appliedValue != value) return
+        if (!internalChannel.shouldTry()) return
+        internalExecutor.execute {
+            val actual = runCatching { internalChannel.readActiveEffect(context) }.getOrNull()
+            main.post {
+                if (appliedDevice != devId || appliedValue != value) return@post
+                if (actual == null || actual == value) {
+                    HookLog.d(id, "内部通道回读一致：$value（$reason）")
+                    return@post
+                }
+                HookLog.w(
+                    "B",
+                    "内部通道回读不一致：期望 $value，实际 $actual，上报真实值并重新排队（$reason）"
+                )
+                if (actual in Config.EFFECT_VALUES) reportEffect(actual)
+                appliedDevice = ""
+                appliedValue = null
+                appliedLock = null
+                persistApplied(context)
+                enqueue(value, "$reason|b-verify")
+                scheduleRetry(reason)
+            }
+        }
+    }
+
+    /**
+     * 把档位同步到目标应用自己的偏好存储（只在内部通道成功后调用）。
+     * 优先写已存在的 `effect_selection` 键所在文件；必要时按候选文件名初始化，
+     * 并发送刷新广播，尽量让目标应用的内存态/界面与真实档位保持一致。
+     */
+    private fun syncStoredEffect(context: Context, value: String, reason: String) {
+        runCatching {
+            val name = resolveEffectStoreName(context) ?: (context.packageName + "_preferences")
+            val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+            val old = sp.getString(Config.EFFECT_KEY, null)
+            if (old != value) {
+                sp.edit().putString(Config.EFFECT_KEY, value).commit()
+                HookLog.d(id, "同步偏好存储：$old → $value（$name，$reason）")
+            }
+            runCatching {
+                context.sendBroadcast(
+                    Intent(Config.REFRESH_ACTION).setPackage(Config.TARGET_PACKAGES.first())
+                )
+            }
+        }.onFailure { HookLog.d(id, "同步偏好存储失败：${it.javaClass.simpleName}") }
+    }
+
+    /**
+     * 降级路径（保持原逻辑）：
+     *  - 有 pref/listener：走 Preference 回调（原有主路径）
+     *  - 无入口：A 方案直写偏好 + 刷新广播（fallbackWrite），失败不当作已生效并排队重试
+     */
+    private fun executeFallback(
+        context: Context,
+        actual: String,
+        reason: String,
+        devId: String,
+        lockValue: String?
+    ) {
         val p = pref
         val l = listener
         if (p == null || l == null) {
@@ -1174,7 +1318,9 @@ class EffectSwitchEngine : EffectRule {
 
     /** 上报切换入口是否就绪（pref/listener 都已捕获） */
     private fun reportReady(ready: Boolean) {
-        runCatching { Ipc.reportReady(HookEnv.context(), ready) }
+        // 内部通道可用时，即使设置页入口失效，切档仍然可用 → 视为就绪
+        val effective = ready || internalChannel.isAvailableCached
+        runCatching { Ipc.reportReady(HookEnv.context(), effective) }
     }
 
     /** 从捕获到的 Preference 读取它所属的 SharedPreferences 名（直写兜底用） */
@@ -1190,7 +1336,7 @@ class EffectSwitchEngine : EffectRule {
         }
     }
 
-    /** 兜底定位目标应用保存档位的 SharedPreferences（未捕获过 pref 时尝试默认名） */
+    /** 兜底定位目标应用保存档位的 SharedPreferences（未捕获过 pref 时尝试默认名 / 扫描共享目录） */
     private fun fallbackStoreName(context: Context): String? {
         prefStoreName?.let { return it }
         val candidates = listOf(
@@ -1208,6 +1354,27 @@ class EffectSwitchEngine : EffectRule {
     }
 
     /**
+     * 定位目标应用保存 `effect_selection` 的 SharedPreferences 文件名：
+     * 已捕获的 PreferenceManager 名 → 默认候选 → 扫描 shared_prefs 目录中内容包含该键的 xml。
+     */
+    private fun resolveEffectStoreName(context: Context): String? {
+        prefStoreName?.let { return it }
+        fallbackStoreName(context)?.let { return it }
+        runCatching {
+            val dir = java.io.File(context.applicationInfo.dataDir, "shared_prefs")
+            val hit = dir.listFiles()?.firstOrNull { f ->
+                f.isFile && f.name.endsWith(".xml") &&
+                    runCatching { f.readText().contains(Config.EFFECT_KEY) }.getOrDefault(false)
+            } ?: return@runCatching
+            val name = hit.name.removeSuffix(".xml")
+            prefStoreName = name
+            HookLog.i(id, "档位偏好存储（扫描）：$name")
+            return name
+        }
+        return null
+    }
+
+    /**
      * 无 UI 入口时的兜底：直写目标应用偏好里的档位并发送刷新广播，催目标应用重读。
      * 仅在入口为空/失效时调用；只动应用私有 SP，不碰系统设置。
      */
@@ -1215,7 +1382,7 @@ class EffectSwitchEngine : EffectRule {
         if (!RemotePrefs.bool(context, PrefKeys.AUTO_WAKE_ENTRY, true)) return false
         val now = System.currentTimeMillis()
         if (value == lastFallbackValue && now - lastFallbackAt < FALLBACK_THROTTLE_MS) return false
-        val name = prefStoreName ?: fallbackStoreName(context) ?: return false
+        val name = resolveEffectStoreName(context) ?: (context.packageName + "_preferences")
         return runCatching {
             val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
             val old = sp.getString(Config.EFFECT_KEY, null)
@@ -1238,6 +1405,8 @@ class EffectSwitchEngine : EffectRule {
      */
     private fun maybeSilentRecover(context: Context) {
         if (pref != null && listener != null) return
+        // B 内部通道可用时不先用 A 直写：交给内部通道 / 重试队列，真正失败时 executeFallback 仍会落到 A
+        if (internalChannel.isAvailableCached) return
         val queued = desiredValue ?: return
         // 直写兜底同样遵守硬锁：当前设备有锁定时以锁定值为准
         val lock = lockedState(context, AudioProbe.deviceId(context))

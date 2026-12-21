@@ -2,6 +2,27 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.40.0（versionCode 47）
+
+后台失活治理：B 方案（应用内部切档通道）作为主路径，A 方案（直写偏好 + 刷新广播）保留为默认降级路径：
+
+- 新增 `hook/InternalEffectChannel.kt`：
+  - 反射调用框架隐藏类 `android.media.audiofx.AudioEffectCenter`：
+    `getInstance(Context)`、`setEffectActive(String, boolean)`、`isEffectActive/isEffectSupported/isEffectAvailable(String)`
+  - 切换前通过 `mPresenter.setEffectDeactivate()`（或逐个 `setEffectActive(name,false)`）关闭旧主音效，
+    再激活目标 `dolby` / `misound`；`none` 则关闭全部主音效
+  - 调用后在 400ms 窗口内轮询 `isEffectActive` 回读，回读一致才返回 `Ok`，否则 `Mismatch` 降级，杜绝假成功
+  - 能力探测结果写入日志（`B/内部切档通道就绪/不可用`），不可用后冷却 60 秒再探测
+- `EffectSwitchEngine` 接入：
+  - `apply()` 优先走 B（独立单线程执行器，不阻塞主线程），失败/不可用才进入 `executeFallback`
+  - B 成功后同步目标应用偏好存储 `effect_selection` 并发送刷新广播，避免下次打开设置页读到旧值
+  - B 成功后 300ms 再次回读，若被外部改走则上报真实值并重新排队
+  - B 可用时 `reportReady(true)`，不再要求用户打开「音质音效」页；`maybeSilentRecover` 不再先用 A 直写
+  - `executeFallback` 完整保留原 Preference 回调路径与 A 直写偏好路径（`fallbackWrite` 语义不变）
+  - 偏好存储定位增强：已捕获名 → 默认候选 → 扫描 `shared_prefs` 目录中含 `effect_selection` 的 xml
+- `verify_repo` 新增 P10-1…P10-5 不变量（共 46 项）；`verify_apk` 关键符号扩至 28 项
+- 版本 0.38.1(45) → 0.40.0(47)
+
 ## v0.38.1（versionCode 45）
 
 按钮去重与文案语义区分（仅界面层，不改 Hook / IPC / 切换链路）：
