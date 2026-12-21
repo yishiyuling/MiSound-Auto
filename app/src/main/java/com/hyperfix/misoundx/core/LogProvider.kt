@@ -29,19 +29,17 @@ class LogProvider : ContentProvider() {
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         val out = Bundle()
-        val ctx = context ?: return out.also {
+        fun fail(err: String): Bundle = out.also {
             it.putBoolean("ok", false)
-            it.putString("err", "no-context")
+            it.putString("err", err)
         }
+        val ctx = context ?: return fail("no-context")
 
         val expected = Prefs.ensureToken(ctx)
         val given = extras?.getString("token").orEmpty()
         // 目标应用首次运行时模块可能还没被打开过，此时 token 为空串，放行但记录
         if (expected.isNotEmpty() && given.isNotEmpty() && given != expected) {
-            return out.also {
-                it.putBoolean("ok", false)
-                it.putString("err", "bad-token")
-            }
+            return fail("bad-token")
         }
 
         when (method) {
@@ -106,21 +104,28 @@ class LogProvider : ContentProvider() {
             // Hook 侧上报当前输出设备（标识+名称）。与 Hook 不同 uid，
             // 由模块进程把设备累积进 known_devices，设置页据此列出可锁定设备。
             "setDevice" -> {
+                // known_devices 以 `,` 分隔条目、`|` 分隔 id/label；设备名里的这些字符
+                // 会破坏解析（出现假设备行 / 锁定键对不上），入库前统一替换掉。
                 val id = extras?.getString("id").orEmpty()
+                    .replace(',', '_').replace('|', '_').trim()
                 val label = extras?.getString("label").orEmpty()
+                    .replace(',', '，').replace('|', '｜').replace('\n', ' ').trim()
                 if (id.isNotBlank()) {
                     val sp = Prefs.sp(ctx)
                     val entries = sp.getString(PrefKeys.KNOWN_DEVICES, "").orEmpty()
-                        .split(',').filter { it.isNotBlank() }.toMutableSet()
+                        .split(',')
+                        .filter { it.isNotBlank() && it.contains('|') }
+                        .toMutableSet()
                     if (entries.none { it.substringBefore('|') == id }) {
                         entries.add("$id|$label")
-                        sp.edit().putString(PrefKeys.KNOWN_DEVICES, entries.joinToString(",")).apply()
                     }
-                    sp.edit().putString(PrefKeys.CURRENT_DEVICE, id).apply()
+                    sp.edit()
+                        .putString(PrefKeys.KNOWN_DEVICES, entries.joinToString(","))
+                        .putString(PrefKeys.CURRENT_DEVICE, id)
+                        .apply()
                     out.putBoolean("ok", true)
                 } else {
-                    out.putBoolean("ok", false)
-                    out.putString("err", "empty-id")
+                    fail("empty-id")
                 }
             }
 
@@ -157,10 +162,7 @@ class LogProvider : ContentProvider() {
                 out.putLong("beatAge", LogRepo.heartbeatAge())
             }
 
-            else -> {
-                out.putBoolean("ok", false)
-                out.putString("err", "unknown-method")
-            }
+            else -> fail("unknown-method")
         }
         return out
     }

@@ -17,28 +17,39 @@ object Ipc {
     private const val AUTHORITY = "com.hyperfix.misoundx.logs"
     private val URI: Uri = Uri.parse("content://$AUTHORITY")
 
-    fun append(context: Context?, level: String, tag: String, msg: String, proc: String) {
-        val ctx = context ?: return
-        runCatching {
-            val extras = Bundle().apply {
+    /**
+     * 所有跨进程调用的统一出口：自动附带 IPC token，并吞掉全部异常。
+     * 返回 null 表示通道不可用（context 为空 / binder 异常 / provider 未启动）。
+     */
+    private fun call(
+        context: Context?,
+        method: String,
+        arg: String? = null,
+        extras: Bundle.() -> Unit
+    ): Bundle? {
+        val ctx = context ?: return null
+        return runCatching {
+            val bundle = Bundle().apply {
                 putString("token", RemotePrefs.token())
-                putString("level", level)
-                putString("tag", tag)
-                putString("msg", msg)
-                putString("proc", proc)
+                extras()
             }
-            ctx.contentResolver.call(URI, "append", null, extras)
+            ctx.contentResolver.call(URI, method, arg, bundle)
+        }.getOrNull()
+    }
+
+    fun append(context: Context?, level: String, tag: String, msg: String, proc: String) {
+        call(context, "append") {
+            putString("level", level)
+            putString("tag", tag)
+            putString("msg", msg)
+            putString("proc", proc)
         }
     }
 
     /** 返回 null 表示"通道不可用/键不存在"，由调用方回退到本地读 */
-    fun readPref(context: Context?, key: String): Bundle? {
-        val ctx = context ?: return null
-        return runCatching {
-            val extras = Bundle().apply { putString("token", RemotePrefs.token()) }
-            ctx.contentResolver.call(URI, "getPref", key, extras)
-        }.getOrNull()?.takeIf { it.getBoolean("ok", false) && it.getBoolean("found", false) }
-    }
+    fun readPref(context: Context?, key: String): Bundle? =
+        call(context, "getPref", key) {}
+            ?.takeIf { it.getBoolean("ok", false) && it.getBoolean("found", false) }
 
     /**
      * 读布尔偏好。
@@ -75,11 +86,7 @@ object Ipc {
     }
 
     fun lookupPrefString(context: Context?, key: String): PrefLookup {
-        val ctx = context ?: return PrefLookup.Unavailable
-        val b = runCatching {
-            val extras = Bundle().apply { putString("token", RemotePrefs.token()) }
-            ctx.contentResolver.call(URI, "getPref", key, extras)
-        }.getOrNull() ?: return PrefLookup.Unavailable
+        val b = call(context, "getPref", key) {} ?: return PrefLookup.Unavailable
         if (!b.getBoolean("ok", false)) return PrefLookup.Unavailable
         if (!b.getBoolean("found", false)) return PrefLookup.NotFound
         if (b.getString("type") != "string") return PrefLookup.NotFound
@@ -87,27 +94,17 @@ object Ipc {
     }
 
     fun heartbeat(context: Context?, payload: String) {
-        val ctx = context ?: return
-        runCatching {
-            val extras = Bundle().apply {
-                putString("token", RemotePrefs.token())
-                putString("payload", payload)
-                putString("proc", HookLog.processName())
-            }
-            ctx.contentResolver.call(URI, "heartbeat", null, extras)
+        call(context, "heartbeat") {
+            putString("payload", payload)
+            putString("proc", HookLog.processName())
         }
     }
 
     /** Hook 侧上报当前输出设备，由模块进程累积到 known_devices（设置页列出可锁定设备） */
     fun reportDevice(context: Context?, id: String, label: String) {
-        val ctx = context ?: return
-        runCatching {
-            val extras = Bundle().apply {
-                putString("token", RemotePrefs.token())
-                putString("id", id)
-                putString("label", label)
-            }
-            ctx.contentResolver.call(URI, "setDevice", null, extras)
+        call(context, "setDevice") {
+            putString("id", id)
+            putString("label", label)
         }
     }
 
@@ -125,26 +122,16 @@ object Ipc {
      * 这样 UI 上的高亮才能与真实档位保持一致。
      */
     fun reportEffect(context: Context?, value: String) {
-        val ctx = context ?: return
-        runCatching {
-            val extras = Bundle().apply {
-                putString("token", RemotePrefs.token())
-                putString("value", value)
-                putString("proc", HookLog.processName())
-            }
-            ctx.contentResolver.call(URI, "setEffect", null, extras)
+        call(context, "setEffect") {
+            putString("value", value)
+            putString("proc", HookLog.processName())
         }
     }
 
     /** 上报 Hook 侧"切换入口（pref/listener）是否就绪" */
     fun reportReady(context: Context?, ready: Boolean) {
-        val ctx = context ?: return
-        runCatching {
-            val extras = Bundle().apply {
-                putString("token", RemotePrefs.token())
-                putBoolean("value", ready)
-            }
-            ctx.contentResolver.call(URI, "setReady", null, extras)
+        call(context, "setReady") {
+            putBoolean("value", ready)
         }
     }
 
@@ -155,14 +142,9 @@ object Ipc {
      * 只能由 Hook 侧在切换/捕获到变化时推送，主页两个按钮据此实时高亮。
      */
     fun reportSpatial(context: Context?, on: Boolean) {
-        val ctx = context ?: return
-        runCatching {
-            val extras = Bundle().apply {
-                putString("token", RemotePrefs.token())
-                putBoolean("value", on)
-                putString("proc", HookLog.processName())
-            }
-            ctx.contentResolver.call(URI, "setSpatial", null, extras)
+        call(context, "setSpatial") {
+            putBoolean("value", on)
+            putString("proc", HookLog.processName())
         }
     }
 
@@ -175,13 +157,8 @@ object Ipc {
      * UI 在「详细日志」行直接显示"Hook 侧实际：开/关"，一眼可确认。
      */
     fun reportDiag(context: Context?, enabled: Boolean) {
-        val ctx = context ?: return
-        runCatching {
-            val extras = Bundle().apply {
-                putString("token", RemotePrefs.token())
-                putBoolean("value", enabled)
-            }
-            ctx.contentResolver.call(URI, "setDiag", null, extras)
+        call(context, "setDiag") {
+            putBoolean("value", enabled)
         }
     }
 }

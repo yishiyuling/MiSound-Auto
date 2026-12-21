@@ -1,7 +1,6 @@
 package com.hyperfix.misoundx.hook
 
 import android.content.Context
-import com.hyperfix.misoundx.core.Ipc
 import com.hyperfix.misoundx.core.RemotePrefs
 
 /**
@@ -38,25 +37,7 @@ object ConfigFlag {
      * 且 XSharedPreferences 里也没有这个键（用户从未拨过这个开关）。
      * 这种情况下返回 `def` 会把"从未设置"伪装成"用户设成了 def"。
      */
-    fun read(context: Context?, key: String): Boolean? {
-        // 1. provider 实时值：无任何缓存，最可靠
-        if (context != null) {
-            val v = runCatching { Ipc.readPrefBool(context, key) }.getOrNull()
-            if (v != null) return v
-        }
-        // 2. XSharedPreferences：先 reload（否则是旧快照），再确认键确实存在
-        if (!RemotePrefs.contains(key)) return null
-        return runCatching { RemotePrefs.bool(key, false) }.getOrNull()
-    }
-
-    /**
-     * 读一个布尔配置，拿不到就用默认值。
-     *
-     * 只在"默认值本身就是可接受的保守行为"时使用
-     * （例如总开关默认 true —— 读不到时保持功能可用比误关更安全）。
-     */
-    fun readOr(context: Context?, key: String, def: Boolean): Boolean =
-        read(context, key) ?: def
+    fun read(context: Context?, key: String): Boolean? = RemotePrefs.readBool(context, key)
 
     /**
      * 一次性读一组布尔配置，保证**同一轮**取到一致快照。

@@ -227,6 +227,14 @@ class EffectSwitchEngine : EffectRule {
     private var lastFallbackAt = 0L
     private var lastFallbackValue: String? = null
 
+    /**
+     * 最近一次评估/手动命令时的「设备 + 锁定值」签名。
+     * 模块 UI 改锁定只写偏好、不会给目标进程发广播；2 秒轮询据此发现锁定配置变化
+     * （含解锁），及时重判，不必等下一次设备事件或目标应用重启。
+     */
+    @Volatile
+    private var lastLockSig: String? = null
+
     /** 最近一次从应用回调收到的档位值（回读时判断应用是否回写/回滚） */
     @Volatile
     private var lastCallbackValue: String? = null
@@ -464,7 +472,7 @@ class EffectSwitchEngine : EffectRule {
     }
 
     private fun reportIpcSpatial(context: android.content.Context?, on: Boolean) {
-        runCatching { com.hyperfix.misoundx.core.Ipc.reportSpatial(context, on) }
+        runCatching { Ipc.reportSpatial(context, on) }
     }
 
     // ---------- 生命周期 ----------
@@ -562,6 +570,12 @@ class EffectSwitchEngine : EffectRule {
             return
         }
         val locked = (lock as? LockState.Value)?.value
+        lastLockSig = lockSig(devId, lock)
+        if (locked == null && appliedLock != null) {
+            // 已解锁：清掉旧的 appliedLock，避免之后重新锁成同一个值时被误判为"锁定未变"
+            appliedLock = null
+            persistApplied(context)
+        }
         val deviceChanged = devId != appliedDevice
         val lockChanged = locked != null && locked != appliedLock
 
@@ -582,6 +596,8 @@ class EffectSwitchEngine : EffectRule {
         }
 
         // 未锁定：回退到原有规则（受 rule_auto 开关控制）
+        // 队列里若是旧的锁定目标，解锁后必须丢弃，避免稍后补执行把档位改回锁定值
+        if (desiredReason.startsWith("lock:")) clearDesired()
         if (!RemotePrefs.bool(context, PrefKeys.RULE_AUTO, true)) {
             HookLog.d(id, "自动切换已关闭（$reason）")
             return
@@ -625,6 +641,32 @@ class EffectSwitchEngine : EffectRule {
         LockState.None -> null
     }
 
+    /** 设备 + 锁定值签名：用于轮询发现锁定配置变化（空值 = 未锁定） */
+    private fun lockSig(devId: String, lock: LockState): String =
+        devId + "|" + ((lock as? LockState.Value)?.value ?: "")
+
+    /**
+     * 轮询监听锁定配置变更（含解锁）。
+     *
+     * 锁定配置写在模块 SP，Hook 侧没有广播可等；这里每 2 秒比对一次签名，
+     * 发现变化就立即评估。签名在 [evaluate] 里推进：若本次被手动优先窗口挡下，
+     * 签名不会更新，窗口结束后下一拍会再次评估，保证新锁定最终生效。
+     */
+    private fun watchLockConfig(context: Context) {
+        if (!attached) return
+        val devId = AudioProbe.deviceId(context)
+        val lock = lockedState(context, devId)
+        if (lock === LockState.Unknown) return
+        val sig = lockSig(devId, lock)
+        if (lastLockSig == null) {
+            lastLockSig = sig
+            return
+        }
+        if (sig == lastLockSig) return
+        HookLog.i(id, "锁定配置变化（$sig），立即重判")
+        evaluate(context, "lock-watch", devId, AudioProbe.classify(context))
+    }
+
     /**
      * 读取设备锁定档位（三态）。
      *
@@ -666,9 +708,7 @@ class EffectSwitchEngine : EffectRule {
         lastReportedDevice = devId
         lastReportedAt = now
         runCatching {
-            com.hyperfix.misoundx.core.Ipc.reportDevice(
-                context, devId, AudioProbe.deviceLabel(context, devId)
-            )
+            Ipc.reportDevice(context, devId, AudioProbe.deviceLabel(context, devId))
         }
     }
 
@@ -969,6 +1009,11 @@ class EffectSwitchEngine : EffectRule {
         val devId = AudioProbe.deviceId(ctx)
         // 环境可能已变：优先按当前设备的锁定值执行
         val lock = lockedState(ctx, devId)
+        if (lock === LockState.None && desiredReason.startsWith("lock:")) {
+            HookLog.d(id, "设备=$devId 已解锁，丢弃过期的锁定目标 ${desiredValue}（$reason）")
+            clearDesired()
+            return
+        }
         val effective = (lock as? LockState.Value)?.value ?: target
         val lockValue = lockValueOf(lock)
         HookLog.i(id, "重试执行目标 $effective（设备=$devId，$reason）")
@@ -1005,6 +1050,8 @@ class EffectSwitchEngine : EffectRule {
                     val devId = AudioProbe.deviceId(ctx)
                     val lock = lockedState(ctx, devId)
                     val lockValue = lockValueOf(lock)
+                    // 记录当前锁定签名：手动切换不改锁定配置，轮询不应把手动结果当成配置变化重判
+                    lastLockSig = lockSig(devId, lock)
                     // 新命令覆盖旧排队：取消之前自动目标的重试，避免随后反扑手动结果
                     clearDesired()
                     rejectedBackoffUntil = 0L
@@ -1025,6 +1072,9 @@ class EffectSwitchEngine : EffectRule {
                 return
             }
         }
+
+        // 锁定配置变更监听（含解锁）：UI 改锁定只写偏好，没有设备广播可依赖
+        runCatching { watchLockConfig(ctx) }
 
         // 兜底补执行：重试上限用尽后目标会转入"等待入口"（retryTask 为 null），
         // 一旦用户打开过「音质音效」页（pref 重新捕获），这里 2 秒内就会补上。
@@ -1188,7 +1238,14 @@ class EffectSwitchEngine : EffectRule {
      */
     private fun maybeSilentRecover(context: Context) {
         if (pref != null && listener != null) return
-        val target = desiredValue ?: return
+        val queued = desiredValue ?: return
+        // 直写兜底同样遵守硬锁：当前设备有锁定时以锁定值为准
+        val lock = lockedState(context, AudioProbe.deviceId(context))
+        if (lock === LockState.None && desiredReason.startsWith("lock:")) {
+            clearDesired()
+            return
+        }
+        val target = (lock as? LockState.Value)?.value ?: queued
         fallbackWrite(context, target, "silent-recover")
     }
 
@@ -1244,8 +1301,6 @@ class EffectSwitchEngine : EffectRule {
     /** 把当前档位推给模块进程（UI 高亮依赖它） */
     private fun reportEffect(value: String) {
         if (value !in Config.EFFECT_VALUES) return
-        runCatching {
-            com.hyperfix.misoundx.core.Ipc.reportEffect(HookEnv.context(), value)
-        }
+        runCatching { Ipc.reportEffect(HookEnv.context(), value) }
     }
 }

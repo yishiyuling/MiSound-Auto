@@ -14,7 +14,7 @@
     6. 非 debuggable 构建
     7. 无 android.permission.* 危险权限
     8. 签名有效（apksigner verify）
-    9. 切换链路 P0-P4 关键符号在 dex 中
+    9. 切换链路与设备锁定 P0-P7 关键符号在 dex 中
 """
 
 from __future__ import annotations
@@ -126,6 +126,7 @@ def main() -> int:
         "fromUser", "captureDiagnostics",
         "reportReady", "setHookReady", "prefStale", "maybeSilentRecover",
         "fallbackWrite", "onSettingsResumed", "openTargetSettings",
+        "clearLock", "watchLockConfig", "lastLockSig",
     ]
     dex = b""
     try:
@@ -135,7 +136,7 @@ def main() -> int:
         check("9. dex 可读", False, f"{e.__class__.__name__}: {e}")
     missing = [s for s in symbols if s.encode("utf-8") not in dex]
     check(
-        "9. 切换链路关键符号在 dex 中",
+        "9. 切换链路与设备锁定关键符号在 dex 中",
         not missing,
         f"缺失: {missing}" if missing else f"{len(symbols)} 项全在",
     )

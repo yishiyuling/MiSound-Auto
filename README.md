@@ -7,7 +7,7 @@
 基于 **LSPosed** 的小米「音质音效」接管模块
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.37.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.38.0-green.svg)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Android%208%2B-lightgrey.svg)](#快速开始)
 [![LSPosed](https://img.shields.io/badge/LSPosed-module-orange.svg)](#快速开始)
 
@@ -17,7 +17,7 @@
 
 接管目标应用 `com.miui.misound` 的音效档位读写，提供状态监测、档位切换、蓝牙联动、按设备锁定档位与运行日志抓取。界面基于 **Jetpack Compose + Material3**，配色与圆角对齐澎湃 OS 4（HyperOS 4）设计规范。
 
-> 当前版本：**v0.37.0**（versionCode 43）｜UI：Jetpack Compose + Material3
+> 当前版本：**v0.38.0**（versionCode 44）｜UI：Jetpack Compose + Material3
 > 目标应用：`com.miui.misound`（仅注入该进程，**不碰 system_server**）
 > 许可：[Apache-2.0](LICENSE)
 
@@ -30,7 +30,7 @@
 | 状态监测 | 显示模块是否注入成功、注入来源、心跳时间、目标应用版本 |
 | 档位切换 | 小米音效 / 杜比全景声 / 原声三档切换，按钮高亮与真实档位同步 |
 | 沉浸声联动 | 切到杜比时自动开沉浸声；切走时只还原模块自己打开的那次 |
-| 按设备锁定 | 为扬声器与每台蓝牙/有线设备固定档位，连上即生效；未锁定的设备沿用蓝牙切原声 / 其它恢复上次档位 |
+| 按设备锁定 | 为扬声器与每台蓝牙/有线设备固定档位，连上即生效；可随时解锁恢复自动规则；未锁定的设备沿用蓝牙切原声 / 其它恢复上次档位 |
 | 抓取日志 | 关于页一键把运行日志复制到剪贴板，便于反馈问题 |
 | 高刷新率 | 仅为本窗口申请 120Hz，系统可覆盖 |
 | 响应式界面 | 手机底部 `NavigationBar`；≥600dp 大屏切换为左侧 `NavigationRail`（Compose 实现） |
@@ -178,6 +178,7 @@ Provider authority     : com.hyperfix.misoundx.logs
 | [整体迁移 Compose](docs/09-整体迁移Compose.md) | v0.30.0 View → Compose/Material3、构建系统迁移、踩坑记录 |
 | [切换链路稳定性修复](docs/10-切换链路稳定性修复.md) | v0.30.1–v0.34.0 P0–P4 根因、修复、验证 |
 | [入口失活自愈](docs/11-入口失活自愈.md) | v0.36.0 入口就绪上报、一键恢复、延迟清理、自动拉起、直写兜底 |
+| [功能整合与设备锁定检查](docs/12-功能整合与设备锁定检查.md) | v0.38.0 重复逻辑收敛、解锁入口、锁定变更轮询、边界场景 |
 
 ---
 

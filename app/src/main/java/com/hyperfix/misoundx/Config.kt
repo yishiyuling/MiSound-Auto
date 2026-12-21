@@ -8,7 +8,7 @@ package com.hyperfix.misoundx
  */
 object Config {
 
-    const val VERSION = "0.37.0"
+    const val VERSION = "0.38.0"
 
     /** 项目仓库地址（关于页「项目仓库」按钮跳转） */
     const val REPO_URL = "https://github.com/yishiyuling/MiSound-Auto"
@@ -80,4 +80,7 @@ object Config {
 
     /** 切回其它档位时，是否把"模块打开的"沉浸声还原 */
     const val PREF_SPATIAL_RESTORE = "spatial_restore_on_switch"
+
+    /** 输出设备标识：扬声器/外放（Hook 探测与 UI 设备列表共用的固定 id） */
+    const val DEVICE_SPEAKER = "speaker"
 }

@@ -50,20 +50,30 @@ object RemotePrefs {
     }
 
     /**
-     * 带 Context 的读取：先向模块进程要实时值（provider 无缓存），
-     * 拿不到再退回 XSharedPreferences。
-     * UI 刚拨动的开关必须走这条，否则会读到旧值 —— 这正是"开关拨不动"的根因。
+     * 读布尔配置的三态版本（provider 实时值 → XSharedPreferences 回退）。
      *
-     * 注意 [Ipc.readPrefBool] 现在只在 provider 明确给出 bool 值时返回非 null，
-     * 通道不可达或键不存在时返回 null，从而正确落到 XSharedPreferences 回退。
+     * @return 明确值；`null` 表示 provider 不可达且 XSharedPreferences 里也没有该键
+     *         （无法判断是"没设过"还是"读不到"，调用方应按保守值处理）
      */
-    fun bool(context: Context?, key: String, def: Boolean): Boolean {
+    fun readBool(context: Context?, key: String): Boolean? {
         if (context != null) {
             val v = runCatching { Ipc.readPrefBool(context, key) }.getOrNull()
             if (v != null) return v
         }
-        return bool(key, def)
+        if (!contains(key)) return null
+        return runCatching { bool(key, false) }.getOrNull()
     }
+
+    /**
+     * 带 Context 的读取：先向模块进程要实时值（provider 无缓存），
+     * 拿不到再退回 XSharedPreferences。
+     * UI 刚拨动的开关必须走这条，否则会读到旧值 —— 这正是"开关拨不动"的根因。
+     *
+     * 注意 [Ipc.readPrefBool] 只在 provider 明确给出 bool 值时返回非 null，
+     * 通道不可达或键不存在时返回 null，从而正确落到 XSharedPreferences 回退。
+     */
+    fun bool(context: Context?, key: String, def: Boolean): Boolean =
+        readBool(context, key) ?: def
 
     fun string(context: Context?, key: String, def: String): String {
         if (context != null) {
@@ -98,8 +108,4 @@ object RemotePrefs {
     }
 
     fun token(): String = string(PrefKeys.IPC_TOKEN, "")
-
-    fun isEnabled(): Boolean = bool(PrefKeys.ENABLED, true)
-
-    fun isDiagnosticEnabled(): Boolean = bool(PrefKeys.DIAGNOSTIC, false)
 }

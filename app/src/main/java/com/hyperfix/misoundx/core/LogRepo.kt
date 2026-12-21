@@ -1,6 +1,7 @@
 package com.hyperfix.misoundx.core
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.hyperfix.misoundx.Config
 import java.io.File
 import java.util.ArrayDeque
@@ -115,13 +116,10 @@ object LogRepo {
         lastBeatAt = System.currentTimeMillis()
         lastBeatPayload = payload
         if (proc.isNotEmpty()) lastBeatProcess = proc
-        val ctx = appContext ?: return
-        runCatching {
-            ctx.getSharedPreferences(BEAT_PREFS, Context.MODE_PRIVATE).edit()
-                .putLong(KEY_BEAT_AT, lastBeatAt)
-                .putString(KEY_BEAT_PAYLOAD, lastBeatPayload)
-                .putString(KEY_BEAT_PROC, lastBeatProcess)
-                .commit()
+        persistBeat(appContext) {
+            putLong(KEY_BEAT_AT, lastBeatAt)
+            putString(KEY_BEAT_PAYLOAD, lastBeatPayload)
+            putString(KEY_BEAT_PROC, lastBeatProcess)
         }
     }
 
@@ -142,21 +140,15 @@ object LogRepo {
         if (value.isEmpty() || value == currentEffect) return
         currentEffect = value
         currentEffectAt = System.currentTimeMillis()
-        val ctx = appContext ?: return
-        runCatching {
-            ctx.getSharedPreferences(BEAT_PREFS, Context.MODE_PRIVATE).edit()
-                .putString(KEY_EFFECT, value)
-                .putLong(KEY_EFFECT_AT, currentEffectAt)
-                .commit()
+        persistBeat(appContext) {
+            putString(KEY_EFFECT, value)
+            putLong(KEY_EFFECT_AT, currentEffectAt)
         }
         notifyListeners()
     }
 
     /** 当前实际档位；空串表示未知（从未收到上报） */
     fun currentEffect(): String = currentEffect
-
-    /** 上次档位上报的时间；0 表示从未收到 */
-    fun currentEffectAt(): Long = currentEffectAt
 
     /**
      * 记录沉浸声实际开关（由 Hook 侧通过 provider 上报）。
@@ -166,21 +158,15 @@ object LogRepo {
         if (spatialOn == on) return
         spatialOn = on
         spatialOnAt = System.currentTimeMillis()
-        val ctx = appContext ?: return
-        runCatching {
-            ctx.getSharedPreferences(BEAT_PREFS, Context.MODE_PRIVATE).edit()
-                .putString(KEY_SPATIAL, if (on) "on" else "off")
-                .putLong(KEY_SPATIAL_AT, spatialOnAt)
-                .commit()
+        persistBeat(appContext) {
+            putString(KEY_SPATIAL, if (on) "on" else "off")
+            putLong(KEY_SPATIAL_AT, spatialOnAt)
         }
         notifyListeners()
     }
 
     /** 沉浸声实际开关；null 表示未知 */
     fun spatialOn(): Boolean? = spatialOn
-
-    /** 上次沉浸声上报的时间；0 表示从未收到 */
-    fun spatialOnAt(): Long = spatialOnAt
 
     /**
      * 记录 Hook 侧**实际读到**的「详细日志」开关值（由 provider 上报）。
@@ -196,23 +182,15 @@ object LogRepo {
         hookDiagAt = System.currentTimeMillis()
         // 持久化：Hook 侧用 lastReportedDiag 去重，模块进程重建后不会重发同一值。
         // 不落盘的话设置页会一直显示「Hook 侧：未连接」，用户无法确认开关是否生效。
-        val ctx = appContext
-        if (ctx != null) {
-            runCatching {
-                ctx.getSharedPreferences(BEAT_PREFS, Context.MODE_PRIVATE).edit()
-                    .putBoolean(KEY_HOOK_DIAG, enabled)
-                    .putLong(KEY_HOOK_DIAG_AT, hookDiagAt)
-                    .commit()
-            }
+        persistBeat(appContext) {
+            putBoolean(KEY_HOOK_DIAG, enabled)
+            putLong(KEY_HOOK_DIAG_AT, hookDiagAt)
         }
         notifyListeners()
     }
 
     /** Hook 侧实际读到的诊断开关值；null 表示未知 */
     fun hookDiag(): Boolean? = hookDiag
-
-    /** 上次诊断值上报时间；0 表示从未收到 */
-    fun hookDiagAt(): Long = hookDiagAt
 
     /**
      * 记录 Hook 侧"切换入口是否就绪"（由 provider 上报）。
@@ -221,13 +199,8 @@ object LogRepo {
     fun setHookReady(ready: Boolean) {
         if (hookReady == ready) return
         hookReady = ready
-        val ctx = appContext
-        if (ctx != null) {
-            runCatching {
-                ctx.getSharedPreferences(BEAT_PREFS, Context.MODE_PRIVATE).edit()
-                    .putBoolean(KEY_HOOK_READY, ready)
-                    .commit()
-            }
+        persistBeat(appContext) {
+            putBoolean(KEY_HOOK_READY, ready)
         }
         notifyListeners()
     }
@@ -243,9 +216,18 @@ object LogRepo {
         listeners.remove(listener)
     }
 
+    private fun beatSp(context: Context): SharedPreferences =
+        context.getSharedPreferences(BEAT_PREFS, Context.MODE_PRIVATE)
+
+    /** 持久化心跳/档位/入口状态到同一份 SP（失败静默） */
+    private fun persistBeat(context: Context?, block: SharedPreferences.Editor.() -> Unit) {
+        val ctx = context ?: return
+        runCatching { beatSp(ctx).edit().apply(block).commit() }
+    }
+
     private fun restoreBeat(context: Context) {
         runCatching {
-            val sp = context.getSharedPreferences(BEAT_PREFS, Context.MODE_PRIVATE)
+            val sp = beatSp(context)
             // 沉浸声单独恢复，不受"心跳 + 档位已就绪"的提前返回影响
             if (spatialOn == null) {
                 val v = sp.getString(KEY_SPATIAL, null)
@@ -265,7 +247,7 @@ object LogRepo {
         }
         if (lastBeatAt != 0L && currentEffect.isNotEmpty()) return
         runCatching {
-            val sp = context.getSharedPreferences(BEAT_PREFS, Context.MODE_PRIVATE)
+            val sp = beatSp(context)
             if (lastBeatAt == 0L) {
                 val at = sp.getLong(KEY_BEAT_AT, 0L)
                 if (at > 0L) {

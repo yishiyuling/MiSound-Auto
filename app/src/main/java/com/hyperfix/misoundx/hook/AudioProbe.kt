@@ -3,6 +3,7 @@ package com.hyperfix.misoundx.hook
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import com.hyperfix.misoundx.Config
 import com.hyperfix.misoundx.core.HookLog
 import java.util.concurrent.ConcurrentHashMap
 
@@ -72,6 +73,10 @@ object AudioProbe {
 
     private const val ZERO_ADDR = "00:00:00:00:00:00"
 
+    /** 设备名用作标识/列表字段时清掉分隔符，避免破坏 known_devices 的 `,`/`|` 编码 */
+    private fun safeIdPart(raw: String): String =
+        raw.replace(',', '_').replace('|', '_')
+
     /** 单台蓝牙设备的稳定标识：MAC 优先，其次缓存/名称回退，最后类型兜底 */
     private fun btDeviceId(d: AudioDeviceInfo): String {
         val addr = runCatching { d.address }.getOrNull()
@@ -87,7 +92,7 @@ object AudioProbe {
         if (name != null) {
             // 本次读不到 MAC：同名设备曾见过就用缓存的 MAC，标识不漂
             btAddrByName[name]?.let { return "bt:$it" }
-            return "bt:$name"
+            return "bt:" + safeIdPart(name)
         }
         return "bt:type${d.type}"
     }
@@ -110,15 +115,17 @@ object AudioProbe {
         if (wire != null) {
             val name = runCatching { wire.productName?.toString() }.getOrNull()
                 ?.takeIf { it.isNotBlank() }
-            return "wire:" + (name ?: wire.type.toString())
+            return "wire:" + (name?.let { safeIdPart(it) } ?: wire.type.toString())
         }
-        if (devices.any { it.type == TYPE_SPEAKER || it.type == TYPE_EARPIECE }) return "speaker"
+        if (devices.any { it.type == TYPE_SPEAKER || it.type == TYPE_EARPIECE }) {
+            return Config.DEVICE_SPEAKER
+        }
         "none"
     }.getOrElse { "none" }
 
     /** 设备标识对应的可读名称（设置页列表用） */
     fun deviceLabel(context: Context, id: String): String = when {
-        id == "speaker" -> "扬声器"
+        id == Config.DEVICE_SPEAKER -> "扬声器"
         id == "none" -> "无输出设备"
         id.startsWith("bt:") -> id.removePrefix("bt:").let { "蓝牙 · $it" }
         id.startsWith("wire:") -> id.removePrefix("wire:").let { "有线 · $it" }

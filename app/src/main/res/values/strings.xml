@@ -58,10 +58,11 @@
 
     <!-- 按设备锁定档位 -->
     <string name="section_device_lock">设备档位锁定</string>
-    <string name="device_lock_hint">为扬声器或每台蓝牙设备固定档位；连上即生效，手动切换只在本次有效</string>
+    <string name="device_lock_hint">为扬声器或每台蓝牙设备固定档位；连上即生效，手动切换只在本次有效；点「解锁」恢复自动规则</string>
     <string name="device_lock_speaker">扬声器 / 外放</string>
     <string name="device_lock_empty">还没有记录到设备，连接一次蓝牙耳机后会出现在这里</string>
     <string name="device_lock_current">当前</string>
+    <string name="device_lock_clear">解锁</string>
 
     <string name="version_fmt">v%1$s · 目标 %2$s</string>
     <string name="nav_about">关于</string>

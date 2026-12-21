@@ -2,6 +2,7 @@ package com.hyperfix.misoundx.ui.compose
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -151,15 +153,33 @@ private fun SwitchRow(
 @Composable
 private fun DeviceLockRow(device: DeviceRow, state: AppState) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = if (device.current) {
-                "${device.label}　·　${stringResource(R.string.device_lock_current)}"
-            } else {
-                device.label
-            },
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (device.current) {
+                    "${device.label}　·　${stringResource(R.string.device_lock_current)}"
+                } else {
+                    device.label
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            // 已锁定的设备才显示「解锁」：删除锁定键后该设备恢复自动规则
+            if (device.locked.isNotEmpty()) {
+                TextButton(
+                    onClick = { state.clearLock(device.id) },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.device_lock_clear),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),

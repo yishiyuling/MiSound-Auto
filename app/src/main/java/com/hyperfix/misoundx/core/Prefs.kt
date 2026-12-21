@@ -12,8 +12,6 @@ object Prefs {
         return base.getSharedPreferences(PrefKeys.FILE, Context.MODE_PRIVATE)
     }
 
-    fun isEnabled(context: Context): Boolean = sp(context).getBoolean(PrefKeys.ENABLED, true)
-
     /** 默认关闭：与 Hook 侧 LiveConfig 的 fail-closed 语义一致（未写入时不产生 D 级日志） */
     fun isDiagnosticEnabled(context: Context): Boolean =
         sp(context).getBoolean(PrefKeys.DIAGNOSTIC, false)
@@ -24,6 +22,11 @@ object Prefs {
 
     fun setString(context: Context, key: String, value: String) {
         sp(context).edit().putString(key, value).apply()
+    }
+
+    /** 删除配置键（设备解锁用：删掉 `device_lock_<id>` 即恢复未锁定） */
+    fun remove(context: Context, key: String) {
+        sp(context).edit().remove(key).apply()
     }
 
     /**

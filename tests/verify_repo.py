@@ -13,7 +13,7 @@
     6. 自定义壁纸相关残留为 0
     7. Kotlin 注释中无会导致 unclosed comment 的 /* 路径通配
     8. 仓库中不含构建产物
-    9. 切换链路关键不变量（P0-P6）仍在
+    9. 切换链路与设备锁定关键不变量（P0-P7）仍在
 """
 
 from __future__ import annotations
@@ -215,6 +215,8 @@ appstate_text = read(JAVA / "com/hyperfix/misoundx/ui/compose/AppState.kt")
 home_text = read(JAVA / "com/hyperfix/misoundx/ui/compose/HomeScreen.kt")
 logrepo_text = read(JAVA / "com/hyperfix/misoundx/core/LogRepo.kt")
 approot_text = read(JAVA / "com/hyperfix/misoundx/ui/compose/AppRoot.kt")
+remote_text = read(JAVA / "com/hyperfix/misoundx/core/RemotePrefs.kt")
+strings_text = read(RES / "values" / "strings.xml")
 
 invariants = {
     "P0-1 被拒不当成功": "onApplyRejected" in engine_text,
@@ -247,9 +249,17 @@ invariants = {
     "P6-2 模块不自动跳转": "openTargetSettings" not in approot_text,
     "P6-3 回读用回调判定": "lastCallbackValue" in engine_text,
     "P6-4 兜底不假成功": "fallbackWrite(context, actual, reason)" in engine_text and "已静默直写偏好等待目标应用重读" in engine_text,
+    "P7-1 设备锁定可解锁": "clearLock" in appstate_text and "device_lock_clear" in strings_text,
+    "P7-2 锁定变更轮询生效": "watchLockConfig" in engine_text and "lastLockSig" in engine_text,
+    "P7-3 解锁清理 appliedLock": "if (locked == null && appliedLock != null)" in engine_text,
+    "P7-4 直写兜底尊重锁定": "val lock = lockedState(context, AudioProbe.deviceId(context))" in engine_text,
+    "P7-5 Ipc 统一调用通道": "private fun call(" in ipc_text,
+    "P7-6 设备列表过滤畸形条目": "it.contains('|')" in appstate_text,
+    "P7-7 布尔配置读取收敛": "fun readBool(" in remote_text,
+    "P7-8 解锁丢弃过期锁定目标": "丢弃过期的锁定目标" in engine_text,
 }
 missing_inv = [k for k, ok in invariants.items() if not ok]
-check("9. 切换链路不变量（P0-P6）", not missing_inv,
+check("9. 切换链路与设备锁定不变量（P0-P7）", not missing_inv,
       f"缺失 {len(missing_inv)}: {', '.join(missing_inv)}" if missing_inv
       else f"{len(invariants)} 项全在")
 

@@ -2,6 +2,28 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.38.0（versionCode 44）
+
+功能重复整合与设备档位锁定专项修复：
+
+- 重复逻辑收敛（行为保持不变）：
+  - `Ipc` 9 个上报方法与 3 个查询方法统一走私有 `call()`（自动附带 token、吞异常）
+  - `RemotePrefs.readBool` 成为布尔配置读取的唯一三态实现，`RemotePrefs.bool(context…)` 与
+    `ConfigFlag.read` 均委托它；删除未使用的 `ConfigFlag.readOr`、`RemotePrefs.isEnabled/isDiagnosticEnabled`、`Prefs.isEnabled`
+  - `LogRepo` 抽出 `beatSp/persistBeat` 统一 5 处 SP 持久化；删除 3 个无调用的时间戳 getter
+  - `LogProvider` 抽出局部 `fail()`；`setDevice` 单次 `apply()` 并清洗设备名分隔符
+  - `AppState` 抽出 `persistSwitch` 统一 7 个开关写入（标题改取字符串资源）；设置加载一次取 SP；
+    `buildStatus` 复用 `heartbeatAgeMs`；设备列表过滤畸形条目
+  - `Config.DEVICE_SPEAKER` 统一 `"speaker"` 常量；引擎与日志清理全限定名调用
+- 设备锁定有效性修复：
+  - 新增解锁入口：设置页已锁定设备显示「解锁」（`AppState.clearLock` + `Prefs.remove`）
+  - 锁定变更/解锁即时生效：`pollCommand` 每 2 秒 `watchLockConfig` 比对「设备+锁定」签名
+  - 解锁时清空残留 `appliedLock`，避免重新锁成同一值时被误判为「锁定未变」
+  - 解锁时丢弃队列中 `lock:*` 来源的旧锁定目标；`maybeSilentRecover` 直写兜底改为遵守当前锁定值
+  - 蓝牙/有线设备名含 `,`/`|` 时清洗标识与标签，避免 `known_devices` 解析出假设备或锁定键错位
+- 校验：`verify_repo` P0–P7 共 38 项不变量；`verify_apk` 关键符号 24 项
+- 版本 0.37.0(43) → 0.38.0(44)
+
 ## v0.37.0（versionCode 43）
 
 架构自查修复：消除"显示已切换但实际未生效"与前台自动拉起：

@@ -2,6 +2,7 @@ package com.hyperfix.misoundx.core
 
 import de.robv.android.xposed.XposedBridge
 import com.hyperfix.misoundx.Config
+import com.hyperfix.misoundx.hook.LiveConfig
 
 /**
  * Hook 侧日志：三路输出
@@ -53,7 +54,7 @@ object HookLog {
      */
     fun d(tag: String, msg: String) {
         // 一次刷新读同一轮快照；TTL=0，开关拨动后立即生效，关闭后不再产生 D 级行
-        if (!com.hyperfix.misoundx.hook.LiveConfig.detailAllowed(HookEnv.context())) return
+        if (!LiveConfig.detailAllowed(HookEnv.context())) return
         emit("D", tag, msg)
     }
 

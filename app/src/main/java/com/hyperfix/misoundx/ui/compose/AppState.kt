@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -127,60 +128,63 @@ class AppState(private val activity: ComponentActivity) {
         if (tab == TAB_SETTINGS) devices = buildDevices()
     }
 
-    /** 从偏好读出开关的当前值 */
+    /** 从偏好读出开关的当前值（同一份 SharedPreferences 一次取齐） */
     fun loadSettings() {
-        switchEnabled = Prefs.isEnabled(activity)
         val sp = Prefs.sp(activity)
+        switchEnabled = sp.getBoolean(PrefKeys.ENABLED, true)
         switchAuto = sp.getBoolean(PrefKeys.RULE_AUTO, true)
         switchSpatial = sp.getBoolean(Config.PREF_SPATIAL_WITH_DOLBY, true)
         switchSpatialRestore = sp.getBoolean(Config.PREF_SPATIAL_RESTORE, true)
-        switchDiagnostic = Prefs.isDiagnosticEnabled(activity)
+        switchDiagnostic = sp.getBoolean(PrefKeys.DIAGNOSTIC, false)
         switchHz = sp.getBoolean(PrefKeys.HIGH_REFRESH, true)
         switchAutoWake = sp.getBoolean(PrefKeys.AUTO_WAKE_ENTRY, true)
         hookDiag = LogRepo.hookDiag()
     }
 
+    /** 开关写入 + 日志的统一实现（各 updateSwitchX 只保留状态赋值与个别副作用） */
+    private fun persistSwitch(key: String, value: Boolean, title: String) {
+        Prefs.setBoolean(activity, key, value)
+        note("$title → ${onOff(value)}")
+    }
+
     fun updateSwitchEnabled(value: Boolean) {
         switchEnabled = value
-        Prefs.setBoolean(activity, PrefKeys.ENABLED, value)
-        note("${activity.getString(R.string.switch_master)} → ${onOff(value)}")
+        persistSwitch(PrefKeys.ENABLED, value, activity.getString(R.string.switch_master))
     }
 
     fun updateSwitchAuto(value: Boolean) {
         switchAuto = value
-        Prefs.setBoolean(activity, PrefKeys.RULE_AUTO, value)
-        note("蓝牙自动切换 → ${onOff(value)}")
+        persistSwitch(PrefKeys.RULE_AUTO, value, activity.getString(R.string.switch_auto))
     }
 
     fun updateSwitchSpatial(value: Boolean) {
         switchSpatial = value
-        Prefs.setBoolean(activity, Config.PREF_SPATIAL_WITH_DOLBY, value)
-        note("杜比联动沉浸声 → ${onOff(value)}")
+        persistSwitch(
+            Config.PREF_SPATIAL_WITH_DOLBY, value, activity.getString(R.string.switch_spatial)
+        )
     }
 
     fun updateSwitchSpatialRestore(value: Boolean) {
         switchSpatialRestore = value
-        Prefs.setBoolean(activity, Config.PREF_SPATIAL_RESTORE, value)
-        note("切走还原沉浸声 → ${onOff(value)}")
+        persistSwitch(
+            Config.PREF_SPATIAL_RESTORE, value, activity.getString(R.string.switch_spatial_restore)
+        )
     }
 
     fun updateSwitchDiagnostic(value: Boolean) {
         switchDiagnostic = value
-        Prefs.setBoolean(activity, PrefKeys.DIAGNOSTIC, value)
-        note("详细日志 → ${onOff(value)}")
+        persistSwitch(PrefKeys.DIAGNOSTIC, value, activity.getString(R.string.switch_diagnostic))
     }
 
     fun updateSwitchHz(value: Boolean) {
         switchHz = value
-        Prefs.setBoolean(activity, PrefKeys.HIGH_REFRESH, value)
-        note("优先高刷新率 → ${onOff(value)}")
+        persistSwitch(PrefKeys.HIGH_REFRESH, value, activity.getString(R.string.switch_hz))
         if (value) applyRefreshRate()
     }
 
     fun updateSwitchAutoWake(value: Boolean) {
         switchAutoWake = value
-        Prefs.setBoolean(activity, PrefKeys.AUTO_WAKE_ENTRY, value)
-        note("自动拉起音质音效页 → ${onOff(value)}")
+        persistSwitch(PrefKeys.AUTO_WAKE_ENTRY, value, activity.getString(R.string.switch_auto_wake))
     }
 
     private fun onOff(value: Boolean): String =
@@ -196,7 +200,7 @@ class AppState(private val activity: ComponentActivity) {
     }
 
     private fun buildStatus(): StatusUiState {
-        val age = LogRepo.heartbeatAge()
+        val age = heartbeatAgeMs
         val enabled = switchEnabled
 
         val statusText = when {
@@ -264,27 +268,27 @@ class AppState(private val activity: ComponentActivity) {
         val rows = mutableListOf<DeviceRow>()
         rows.add(
             DeviceRow(
-                id = "speaker",
+                id = Config.DEVICE_SPEAKER,
                 label = activity.getString(R.string.device_lock_speaker),
-                current = current == "speaker",
-                locked = lockOf("speaker")
+                current = current == Config.DEVICE_SPEAKER,
+                locked = lockOf(sp, Config.DEVICE_SPEAKER)
             )
         )
         sp.getString(PrefKeys.KNOWN_DEVICES, "").orEmpty()
             .split(',')
-            .filter { it.isNotBlank() }
+            .filter { it.isNotBlank() && it.contains('|') }   // 跳过历史脏数据/残缺条目
             .forEach { entry ->
                 val id = entry.substringBefore('|')
                 val label = entry.substringAfter('|', id)
-                if (id != "speaker") {
-                    rows.add(DeviceRow(id, label, id == current, lockOf(id)))
+                if (id != Config.DEVICE_SPEAKER) {
+                    rows.add(DeviceRow(id, label, id == current, lockOf(sp, id)))
                 }
             }
         return rows
     }
 
-    private fun lockOf(id: String): String =
-        Prefs.sp(activity).getString(PrefKeys.DEVICE_LOCK_PREFIX + id, "").orEmpty()
+    private fun lockOf(sp: SharedPreferences, id: String): String =
+        sp.getString(PrefKeys.DEVICE_LOCK_PREFIX + id, "").orEmpty()
 
     // ---------- 操作 ----------
 
@@ -303,9 +307,17 @@ class AppState(private val activity: ComponentActivity) {
     }
 
     fun setLock(deviceId: String, value: String) {
+        if (value !in Config.EFFECT_VALUES) return
         Prefs.setString(activity, PrefKeys.DEVICE_LOCK_PREFIX + deviceId, value)
         devices = buildDevices()
         note("$deviceId 锁定 → ${effectLabel(value)}")
+    }
+
+    /** 解除设备锁定：删除 `device_lock_<id>`，该设备恢复走自动规则（蓝牙/上次档位） */
+    fun clearLock(deviceId: String) {
+        Prefs.remove(activity, PrefKeys.DEVICE_LOCK_PREFIX + deviceId)
+        devices = buildDevices()
+        note("$deviceId 解锁 → 跟随自动规则")
     }
 
     fun effectLabel(value: String): String = when (value) {

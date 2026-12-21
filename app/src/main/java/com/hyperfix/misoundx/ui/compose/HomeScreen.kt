@@ -34,8 +34,8 @@ import com.hyperfix.misoundx.ui.UiMetrics
 /**
  * 主页：状态卡 + 切换卡。
  *
- * 档位与沉浸声的高亮完全跟随 Hook 上报的真实值；
- * 点击时先乐观高亮，真实值到达后覆盖。
+ * 档位与沉浸声的高亮完全跟随 Hook 上报的真实值，不做乐观高亮；
+ * 点击后按钮进入「已下发」并禁用，真实值到达或超时后恢复。
  */
 @Composable
 fun HomeScreen(state: AppState) {
