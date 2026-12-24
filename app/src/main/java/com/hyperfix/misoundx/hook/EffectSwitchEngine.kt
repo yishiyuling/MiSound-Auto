@@ -89,6 +89,9 @@ class EffectSwitchEngine : EffectRule {
         /** 手动命令优先窗口：这段时间内设备事件不得覆盖用户刚选的档位（换设备除外） */
         const val MANUAL_PRIORITY_MS = 5_000L
 
+        /** 同一沉浸声目标在短时间内的重复内部请求合并（避免 openSpatial + handleSpatial 重复排队） */
+        const val SPATIAL_FALLBACK_DEDUPE_MS = 400L
+
         /** 执行后回读校验延迟：应用内部可能异步回写/回滚，等一拍再读 */
         const val VERIFY_DELAY_MS = 300L
 
@@ -125,6 +128,16 @@ class EffectSwitchEngine : EffectRule {
     /** 沉浸声偏好从界面移除后的"待验证"标记（与 prefStale 同理，不立即清空） */
     @Volatile
     private var spatialPrefStale = false
+
+    /** 切换序号：B 通道异步结果回到主线程时用于丢弃过期结果 */
+    @Volatile
+    private var applySeq = 0L
+
+    /** 沉浸声内部降级请求去重（同目标 400ms 内不重复调度） */
+    @Volatile
+    private var lastSpatialFallbackAt = 0L
+    @Volatile
+    private var lastSpatialFallbackOn: Boolean? = null
 
     // ---------- 已成功应用的状态 ----------
 
@@ -575,7 +588,7 @@ class EffectSwitchEngine : EffectRule {
         rejectedBackoffUntil = 0L
         // 手动命令优先窗口：用户刚点的档位不能被同设备的自动规则/锁定事件立刻改回去
         val nowMs = System.currentTimeMillis()
-        if (devId == lastManualDevId && nowMs - lastManualAt in 0 until MANUAL_PRIORITY_MS) {
+        if (EffectPolicy.inManualPriorityWindow(nowMs, lastManualAt, lastManualDevId, devId, MANUAL_PRIORITY_MS)) {
             HookLog.d(
                 id,
                 "手动命令优先窗口内（${nowMs - lastManualAt}ms），忽略设备事件重判（$reason）"
@@ -638,8 +651,8 @@ class EffectSwitchEngine : EffectRule {
 
         // 第三道闸：同一设备内的高频横跳（锁定配置变更不受此限制）
         val now = System.currentTimeMillis()
-        if (!deviceChanged && now - lastSwitchAt in 0 until MIN_SWITCH_GAP_MS) {
-            val wait = MIN_SWITCH_GAP_MS - (now - lastSwitchAt)
+        val wait = EffectPolicy.switchGapRemainingMs(now, lastSwitchAt, deviceChanged, MIN_SWITCH_GAP_MS)
+        if (wait > 0) {
             HookLog.d(id, "设备=$devId 抖动保护，${wait}ms 后再试（$reason）")
             enqueue(target, reason)
             cancelRetry()
@@ -674,10 +687,13 @@ class EffectSwitchEngine : EffectRule {
      * 发现变化就立即评估。签名在 [evaluate] 里推进：若本次被手动优先窗口挡下，
      * 签名不会更新，窗口结束后下一拍会再次评估，保证新锁定最终生效。
      */
-    private fun watchLockConfig(context: Context) {
+    private fun watchLockConfig(
+        context: Context,
+        devId: String = AudioProbe.deviceId(context),
+        lockLookup: Ipc.PrefLookup? = null
+    ) {
         if (!attached) return
-        val devId = AudioProbe.deviceId(context)
-        val lock = lockedState(context, devId)
+        val lock = lockedState(context, devId, lockLookup)
         if (lock === LockState.Unknown) return
         val sig = lockSig(devId, lock)
         if (lastLockSig == null) {
@@ -689,6 +705,15 @@ class EffectSwitchEngine : EffectRule {
         evaluate(context, "lock-watch", devId, AudioProbe.classify(context))
     }
 
+    /** 把批量快照中的锁定键转换为三态读取结果（provider 不可达时返回 Unavailable 以触发 XSP 回退） */
+    private fun snapshotLockLookup(snapshot: Map<String, Ipc.PrefValue>?, key: String): Ipc.PrefLookup {
+        if (snapshot == null) return Ipc.PrefLookup.Unavailable
+        return when (val v = snapshot[key]) {
+            is Ipc.PrefValue.Str -> Ipc.PrefLookup.Value(v.value)
+            else -> Ipc.PrefLookup.NotFound
+        }
+    }
+
     /**
      * 读取设备锁定档位（三态）。
      *
@@ -696,11 +721,17 @@ class EffectSwitchEngine : EffectRule {
      *  - provider 给出明确的 NotFound / Value → 直接采用（UI 改完下一个事件立即生效）
      *  - provider 不可达 → 尝试 XSharedPreferences 回退；那里也没有该键则返回 [LockState.Unknown]，
      *    由调用方决定「沿用上次 appliedLock、不重判」
+     *
+     * lookup 可由调用方传入（2 秒轮询已通过批量 IPC 取回锁定键，避免重复调用）。
      */
-    private fun lockedState(context: Context, devId: String): LockState {
+    private fun lockedState(
+        context: Context,
+        devId: String,
+        lookup: Ipc.PrefLookup? = null
+    ): LockState {
         if (devId == DEV_ID_NONE) return LockState.None
         val key = PrefKeys.DEVICE_LOCK_PREFIX + devId
-        return when (val r = Ipc.lookupPrefString(context, key)) {
+        return when (val r = lookup ?: Ipc.lookupPrefString(context, key)) {
             is Ipc.PrefLookup.Value ->
                 r.value.takeIf { it in Config.EFFECT_VALUES }
                     ?.let { LockState.Value(it) } ?: LockState.None
@@ -744,26 +775,35 @@ class EffectSwitchEngine : EffectRule {
         lockValue: String?
     ) {
         // 能力探测（P2）：目标应用不接受该档位时回退到小米音效（若可用），避免反复被拒
+        // 未捕获到 Preference 合法值集合时，用内部通道能力矩阵兜底（none 始终允许）
         val allowed = allowedValues
-        val actual: String = if (allowed != null && value !in allowed) {
-            val fallback = if (Config.EFFECT_MISOUND in allowed) Config.EFFECT_MISOUND else null
-            HookLog.w(
-                id,
-                "档位 $value 不在目标应用合法值集合 $allowed 中，" +
-                    (if (fallback != null) "回退 $fallback" else "跳过") + "（$reason）"
-            )
-            if (fallback == null) return
-            fallback
-        } else {
-            value
-        }
-        if (actual !in Config.EFFECT_VALUES) {
-            HookLog.w(id, "拒绝切换：$actual 不是合法档位（$reason）")
-            return
+            ?: internalChannel.supportedEffectValues()?.let { it + Config.EFFECT_NONE }
+        val actual: String = when (val normalized = EffectPolicy.normalizeTarget(value, allowed)) {
+            is EffectPolicy.Normalized.Apply -> normalized.value
+            is EffectPolicy.Normalized.Fallback -> {
+                HookLog.w(
+                    id,
+                    "档位 $value 不在目标应用合法值集合 $allowed 中，回退 ${normalized.value}（$reason）"
+                )
+                normalized.value
+            }
+            EffectPolicy.Normalized.Skip -> {
+                HookLog.w(
+                    id,
+                    "档位 $value 不在目标应用合法值集合 $allowed 中，跳过（$reason）"
+                )
+                return
+            }
+            EffectPolicy.Normalized.Invalid -> {
+                HookLog.w(id, "拒绝切换：$value 不是合法档位（$reason）")
+                return
+            }
         }
         // B 方案主通道：内部音频 API 不依赖 Preference 页面；失败/不可用再走原偏好路径与 A 直写兜底
         if (internalChannel.shouldTry()) {
             val appCtx = context.applicationContext ?: context
+            // 切换序号：worker 结果回主线程时若已有更新的 apply，丢弃过期结果，避免旧回调覆盖新目标
+            val seq = ++applySeq
             internalExecutor.execute {
                 val result = runCatching { internalChannel.applyAndVerify(appCtx, actual) }
                     .getOrElse { t ->
@@ -771,23 +811,36 @@ class EffectSwitchEngine : EffectRule {
                     }
                 // B 主音效回读确认后，在同一工作线程内联动沉浸声：
                 // 必须在 setEffectDeactivate 之后执行，否则刚开的 spatial 可能又被清掉
-                val spatialOutcome = if (result is InternalEffectChannel.Result.Ok) {
+                val spatialResult = if (result is InternalEffectChannel.Result.Ok) {
                     runCatching { bHandleSpatial(appCtx, actual, reason) }
                         .getOrElse { t ->
                             HookLog.w(
                                 "B",
                                 "B 通道沉浸声联动异常：${t.javaClass.simpleName}: ${t.message}"
                             )
-                            SpatialOutcome.FAILED
+                            SpatialBResult(SpatialOutcome.FAILED, null)
                         }
                 } else {
-                    SpatialOutcome.SKIPPED
+                    SpatialBResult(SpatialOutcome.SKIPPED, null)
+                }
+                // 主音效与沉浸声合并为一次偏好同步（一次解析、一次提交、一次广播），仍在工作线程执行
+                if (result is InternalEffectChannel.Result.Ok) {
+                    syncStoredState(
+                        appCtx,
+                        effect = actual,
+                        spatial = spatialResult.appliedSpatial,
+                        reason = reason
+                    )
                 }
                 main.post {
+                    if (seq != applySeq) {
+                        HookLog.d(id, "丢弃过期的内部通道结果（期望 $actual，$reason）")
+                        return@post
+                    }
                     when (result) {
                         is InternalEffectChannel.Result.Ok ->
                             onInternalApplied(
-                                appCtx, actual, reason, devId, lockValue, spatialOutcome
+                                appCtx, actual, reason, devId, lockValue, spatialResult.outcome
                             )
                         is InternalEffectChannel.Result.Mismatch -> {
                             HookLog.w(
@@ -826,8 +879,6 @@ class EffectSwitchEngine : EffectRule {
         clearDesired()
         persistApplied(context)
 
-        // 同步目标应用偏好存储：避免下次打开设置页读到旧值后回写旧档位
-        syncStoredEffect(context, value, reason)
         reportEffect(value)
         if (spatialOutcome == SpatialOutcome.FAILED) {
             // B 沉浸声未生效：只用偏好入口再试一次（不再回调 B，避免重复）
@@ -843,6 +894,9 @@ class EffectSwitchEngine : EffectRule {
     /** B 主路径中沉浸声联动结果：已处理 / 无需处理 / 失败需转偏好兜底 */
     private enum class SpatialOutcome { HANDLED, SKIPPED, FAILED }
 
+    /** B 主路径沉浸声结果 + 实际生效值（用于合并偏好同步；null 表示不同步 spatial） */
+    private data class SpatialBResult(val outcome: SpatialOutcome, val appliedSpatial: Boolean?)
+
     /** 偏好入口切换沉浸声的结果 */
     private enum class PrefSpatialResult { TOGGLED, ALREADY, UNAVAILABLE }
 
@@ -853,32 +907,40 @@ class EffectSwitchEngine : EffectRule {
      *  - 非杜比：仅在「切走还原」开启且沉浸声是模块打开时才关闭
      *  - 已处于目标状态时不改写 KEY_SPATIAL_FORCED（不冒充模块强制开启）
      */
-    private fun bHandleSpatial(context: Context, effect: String, reason: String): SpatialOutcome {
-        if (effect == Config.EFFECT_DOLBY) {
-            if (!RemotePrefs.bool(context, Config.PREF_SPATIAL_WITH_DOLBY, true)) {
-                HookLog.d(id, "沉浸声联动已关闭，B 通道跳过（$reason）")
-                return SpatialOutcome.SKIPPED
-            }
+    private fun bHandleSpatial(context: Context, effect: String, reason: String): SpatialBResult {
+        val linkEnabled = RemotePrefs.bool(context, Config.PREF_SPATIAL_WITH_DOLBY, true)
+        if (EffectPolicy.dolbySpatialWanted(effect, linkEnabled)) {
             val current = runCatching { internalChannel.readSpatialActive(context) }.getOrNull()
             if (current == true) {
                 HookLog.d(id, "B 通道：沉浸声已处于开启状态（$reason）")
                 reportIpcSpatial(context, true)
-                syncStoredSpatial(context, true, reason)
-                return SpatialOutcome.HANDLED
+                return SpatialBResult(SpatialOutcome.HANDLED, true)
             }
-            return applySpatialInternal(context, true, reason)
+            return applySpatialInternal(context, true, reason, sync = false)
+        }
+        if (effect == Config.EFFECT_DOLBY) {
+            HookLog.d(id, "沉浸声联动已关闭，B 通道跳过（$reason）")
+            return SpatialBResult(SpatialOutcome.SKIPPED, null)
         }
         val restore = RemotePrefs.bool(context, Config.PREF_SPATIAL_RESTORE, true)
         val forced = state(context).getBoolean(KEY_SPATIAL_FORCED, false)
-        if (!restore || !forced) return SpatialOutcome.SKIPPED
-        return applySpatialInternal(context, false, "restore:$reason")
+        if (!EffectPolicy.restoreSpatialWanted(effect, restore, forced)) {
+            return SpatialBResult(SpatialOutcome.SKIPPED, null)
+        }
+        return applySpatialInternal(context, false, "restore:$reason", sync = false)
     }
 
     /**
-     * 用内部通道设置沉浸声并回读确认；成功写 KEY_SPATIAL_FORCED、上报 UI 并同步偏好存储。
+     * 用内部通道设置沉浸声并回读确认；成功写 KEY_SPATIAL_FORCED、上报 UI。
+     * sync=true 时同时同步偏好存储（独立调用路径）；B 主路径传 false 由外层合并同步。
      * 必须在工作线程调用。
      */
-    private fun applySpatialInternal(context: Context, on: Boolean, reason: String): SpatialOutcome {
+    private fun applySpatialInternal(
+        context: Context,
+        on: Boolean,
+        reason: String,
+        sync: Boolean = true
+    ): SpatialBResult {
         val result = runCatching { internalChannel.applySpatialAndVerify(context, on) }
             .getOrElse { t ->
                 InternalEffectChannel.SpatialResult.Mismatch(null, "ex:${t.javaClass.simpleName}")
@@ -887,9 +949,9 @@ class EffectSwitchEngine : EffectRule {
             is InternalEffectChannel.SpatialResult.Ok -> {
                 state(context).edit().putBoolean(KEY_SPATIAL_FORCED, on).apply()
                 reportIpcSpatial(context, on)
-                syncStoredSpatial(context, on, reason)
+                if (sync) syncStoredState(context, spatial = on, reason = reason)
                 HookLog.i("Cal", "沉浸声 → $on（$reason, channel=internal）")
-                SpatialOutcome.HANDLED
+                SpatialBResult(SpatialOutcome.HANDLED, on)
             }
             is InternalEffectChannel.SpatialResult.Mismatch -> {
                 HookLog.w(
@@ -898,35 +960,17 @@ class EffectSwitchEngine : EffectRule {
                         "${result.detail}）（$reason）"
                 )
                 if (result.actual != null) reportIpcSpatial(context, result.actual)
-                if (result.actual == on) SpatialOutcome.HANDLED else SpatialOutcome.FAILED
+                val handled = result.actual == on
+                SpatialBResult(
+                    if (handled) SpatialOutcome.HANDLED else SpatialOutcome.FAILED,
+                    if (handled) on else null
+                )
             }
             InternalEffectChannel.SpatialResult.Unavailable -> {
                 HookLog.d(id, "B 通道不支持沉浸声（$reason），转偏好路径")
-                SpatialOutcome.FAILED
+                SpatialBResult(SpatialOutcome.FAILED, null)
             }
         }
-    }
-
-    /** 把沉浸声状态同步到目标应用偏好存储（spatial_audio_switch）并发送刷新广播 */
-    private fun syncStoredSpatial(context: Context, on: Boolean, reason: String) {
-        runCatching {
-            val name = resolveEffectStoreName(context) ?: (context.packageName + "_preferences")
-            val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
-            val had = sp.contains(Config.SPATIAL_KEY)
-            val old = sp.getBoolean(Config.SPATIAL_KEY, false)
-            if (!had || old != on) {
-                sp.edit().putBoolean(Config.SPATIAL_KEY, on).commit()
-                HookLog.d(
-                    id,
-                    "同步沉浸声偏好：${if (had) old.toString() else "无"} → $on（$name，$reason）"
-                )
-            }
-            runCatching {
-                context.sendBroadcast(
-                    Intent(Config.REFRESH_ACTION).setPackage(Config.TARGET_PACKAGES.first())
-                )
-            }
-        }.onFailure { HookLog.d(id, "同步沉浸声偏好失败：${it.javaClass.simpleName}") }
     }
 
     /**
@@ -965,19 +1009,42 @@ class EffectSwitchEngine : EffectRule {
     }
 
     /**
-     * 把档位同步到目标应用自己的偏好存储（只在内部通道成功后调用）。
-     * 优先写已存在的 `effect_selection` 键所在文件；必要时按候选文件名初始化，
-     * 并发送刷新广播，尽量让目标应用的内存态/界面与真实档位保持一致。
+     * 把档位 / 沉浸声状态合并同步到目标应用自己的偏好存储（只在内部通道成功后调用）。
+     * 一次解析、一次提交、一次广播；在内部通道工作线程执行，避免主线程 commit。
      */
-    private fun syncStoredEffect(context: Context, value: String, reason: String) {
+    private fun syncStoredState(
+        context: Context,
+        effect: String? = null,
+        spatial: Boolean? = null,
+        reason: String
+    ) {
+        if (effect == null && spatial == null) return
         runCatching {
             val name = resolveEffectStoreName(context) ?: (context.packageName + "_preferences")
             val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
-            val old = sp.getString(Config.EFFECT_KEY, null)
-            if (old != value) {
-                sp.edit().putString(Config.EFFECT_KEY, value).commit()
-                HookLog.d(id, "同步偏好存储：$old → $value（$name，$reason）")
+            val edit = sp.edit()
+            var changed = false
+            if (effect != null) {
+                val old = sp.getString(Config.EFFECT_KEY, null)
+                if (old != effect) {
+                    edit.putString(Config.EFFECT_KEY, effect)
+                    HookLog.d(id, "同步偏好存储：$old → $effect（$name，$reason）")
+                    changed = true
+                }
             }
+            if (spatial != null) {
+                val had = sp.contains(Config.SPATIAL_KEY)
+                val old = sp.getBoolean(Config.SPATIAL_KEY, false)
+                if (!had || old != spatial) {
+                    edit.putBoolean(Config.SPATIAL_KEY, spatial)
+                    HookLog.d(
+                        id,
+                        "同步沉浸声偏好：${if (had) old.toString() else "无"} → $spatial（$name，$reason）"
+                    )
+                    changed = true
+                }
+            }
+            if (changed) edit.commit()
             runCatching {
                 context.sendBroadcast(
                     Intent(Config.REFRESH_ACTION).setPackage(Config.TARGET_PACKAGES.first())
@@ -1208,13 +1275,14 @@ class EffectSwitchEngine : EffectRule {
         reason: String,
         allowInternal: Boolean = true
     ) {
-        if (effect == Config.EFFECT_DOLBY) {
+        val linkEnabled = RemotePrefs.bool(context, Config.PREF_SPATIAL_WITH_DOLBY, true)
+        if (EffectPolicy.dolbySpatialWanted(effect, linkEnabled)) {
             setSpatial(context, true, reason, allowInternal = allowInternal)
             return
         }
         val restore = RemotePrefs.bool(context, Config.PREF_SPATIAL_RESTORE, true)
         val forced = state(context).getBoolean(KEY_SPATIAL_FORCED, false)
-        if (restore && forced) {
+        if (EffectPolicy.restoreSpatialWanted(effect, restore, forced)) {
             setSpatial(context, false, "restore:$reason", allowInternal = allowInternal)
         }
     }
@@ -1236,7 +1304,8 @@ class EffectSwitchEngine : EffectRule {
     private fun scheduleRetry(reason: String) {
         if (desiredValue == null) return
         val index = retryAttempt
-        if (index >= RETRY_DELAYS.size) {
+        val delay = EffectPolicy.retryDelayOrNull(index, RETRY_DELAYS)
+        if (delay == null) {
             // 不丢弃目标：转入"等待入口"。用户下次打开音质音效页，
             // 或 2 秒轮询发现入口可用时会补执行。
             HookLog.w(
@@ -1249,7 +1318,6 @@ class EffectSwitchEngine : EffectRule {
             return
         }
         retryAttempt++
-        val delay = RETRY_DELAYS[index]
         cancelRetry()
         nextRetryAt = System.currentTimeMillis() + delay
         val task = Runnable {
@@ -1297,13 +1365,32 @@ class EffectSwitchEngine : EffectRule {
         // 顺带刷新一次配置快照：即使没有任何日志/D 级事件，也能每 2 秒
         // 感知到用户在 UI 里拨动的开关，并及时输出"详细日志 → 开/关"的可见日志
         runCatching { LiveConfig.diagnostic(ctx) }
-        if (!RemotePrefs.bool(ctx, PrefKeys.ENABLED, true)) return
+
+        // 一次批量 IPC 读齐本轮需要的键：总开关、命令槽、当前设备锁定
+        val devId = AudioProbe.deviceId(ctx)
+        val lockKey = PrefKeys.DEVICE_LOCK_PREFIX + devId
+        val pollKeys = buildList {
+            add(PrefKeys.ENABLED)
+            add(PrefKeys.CMD_SLOT)
+            if (devId != DEV_ID_NONE) add(lockKey)
+        }
+        val snap = runCatching { Ipc.readPrefs(ctx, pollKeys) }.getOrNull()
+        val enabled = when (val v = snap?.get(PrefKeys.ENABLED)) {
+            is Ipc.PrefValue.Bool -> v.value
+            else -> RemotePrefs.bool(ctx, PrefKeys.ENABLED, true)
+        }
+        if (!enabled) return
+        val lockLookup = snapshotLockLookup(snap, lockKey)
 
         // 入口失效且排队等待中：静默尝试恢复（直写偏好 + 刷新广播，不启动界面）
         runCatching { maybeSilentRecover(ctx) }
 
-        // 走 provider 读实时值：XSharedPreferences 的缓存会让长驻进程看不到新命令
-        val raw = RemotePrefs.string(ctx, PrefKeys.CMD_SLOT, "")
+        // 走 provider 批量结果读实时命令；通道不可达时回退 XSharedPreferences
+        val raw = when (val v = snap?.get(PrefKeys.CMD_SLOT)) {
+            is Ipc.PrefValue.Str -> v.value
+            null -> RemotePrefs.string(ctx, PrefKeys.CMD_SLOT, "")
+            else -> ""
+        }
         if (raw.isNotEmpty() && raw != lastCmd) {
             lastCmd = raw
             // 持久化游标：进程重建后不再重放这条旧命令（新命令的 raw 不同，仍会执行）
@@ -1313,8 +1400,7 @@ class EffectSwitchEngine : EffectRule {
                 if (value in Config.EFFECT_VALUES) {
                     HookLog.i(id, "收到手动命令 → $value")
                     // 手动命令不做设备确认，立即执行；失败会自动进队列重试
-                    val devId = AudioProbe.deviceId(ctx)
-                    val lock = lockedState(ctx, devId)
+                    val lock = lockedState(ctx, devId, lockLookup)
                     val lockValue = lockValueOf(lock)
                     // 记录当前锁定签名：手动切换不改锁定配置，轮询不应把手动结果当成配置变化重判
                     lastLockSig = lockSig(devId, lock)
@@ -1340,7 +1426,7 @@ class EffectSwitchEngine : EffectRule {
         }
 
         // 锁定配置变更监听（含解锁）：UI 改锁定只写偏好，没有设备广播可依赖
-        runCatching { watchLockConfig(ctx) }
+        runCatching { watchLockConfig(ctx, devId, lockLookup) }
 
         // 兜底补执行：重试上限用尽后目标会转入"等待入口"（retryTask 为 null），
         // 一旦用户打开过「音质音效」页（pref 重新捕获），这里 2 秒内就会补上。
@@ -1391,9 +1477,16 @@ class EffectSwitchEngine : EffectRule {
         }
         // 2) Preference 入口缺失/失效 → B 内部通道降级（框架 spatial 效果）
         if (allowInternal && internalChannel.shouldTry()) {
+            val now = System.currentTimeMillis()
+            if (on == lastSpatialFallbackOn && now - lastSpatialFallbackAt in 0 until SPATIAL_FALLBACK_DEDUPE_MS) {
+                HookLog.d(id, "沉浸声内部请求重复（$on），忽略（$reason）")
+                return false
+            }
+            lastSpatialFallbackOn = on
+            lastSpatialFallbackAt = now
             val appCtx = context.applicationContext ?: context
             internalExecutor.execute {
-                val outcome = runCatching { applySpatialInternal(appCtx, on, reason) }
+                val outcome = runCatching { applySpatialInternal(appCtx, on, reason).outcome }
                     .getOrElse { t ->
                         HookLog.w(
                             "B",

@@ -28,11 +28,18 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.hyperfix.misoundx.Config
 import com.hyperfix.misoundx.R
 import com.hyperfix.misoundx.core.LogRepo
@@ -151,8 +158,24 @@ fun AppRoot(activity: ComponentActivity, state: AppState) {
             }
         }
 
-        // 2 秒轮询：状态、目标应用、档位、设备列表
-        LaunchedEffect(Unit) {
+        // 2 秒轮询：仅在界面处于 RESUMED 时运行，退后台即暂停，避免无谓耗电与重建
+        val lifecycleOwner = LocalLifecycleOwner.current
+        var resumed by remember {
+            mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        }
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> resumed = true
+                    Lifecycle.Event.ON_PAUSE -> resumed = false
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+        LaunchedEffect(resumed) {
+            if (!resumed) return@LaunchedEffect
             while (true) {
                 runCatching { state.refresh() }
                 delay(UiMetrics.TICK_MS)

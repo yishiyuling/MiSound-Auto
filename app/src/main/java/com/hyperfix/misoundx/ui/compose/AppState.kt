@@ -114,7 +114,10 @@ class AppState(private val activity: ComponentActivity) {
 
     fun selectTab(index: Int) {
         tab = index
-        if (index == TAB_SETTINGS) devices = buildDevices()
+        if (index == TAB_SETTINGS) {
+            val next = buildDevices()
+            if (next != devices) devices = next
+        }
     }
 
     // ---------- 刷新 ----------
@@ -125,7 +128,10 @@ class AppState(private val activity: ComponentActivity) {
         loadSettings()
         target = buildTarget()
         refreshEffect()
-        if (tab == TAB_SETTINGS) devices = buildDevices()
+        if (tab == TAB_SETTINGS) {
+            val next = buildDevices()
+            if (next != devices) devices = next
+        }
     }
 
     /** 从偏好读出开关的当前值（同一份 SharedPreferences 一次取齐） */
@@ -210,8 +216,8 @@ class AppState(private val activity: ComponentActivity) {
         }
         topStatus = when {
             age < 0 -> activity.getString(R.string.status_never)
-            age <= UiMetrics.FRESH_MS -> "运行中"
-            else -> "待命"
+            age <= UiMetrics.FRESH_MS -> activity.getString(R.string.status_running)
+            else -> activity.getString(R.string.status_waiting)
         }
         val dotColorRes = when {
             !enabled -> R.color.hx_dot_warn

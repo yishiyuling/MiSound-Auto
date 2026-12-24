@@ -25,6 +25,9 @@
     <string name="status_never">未检测到注入</string>
     <string name="status_alive">运行中 · %1$s</string>
     <string name="status_standby">已注入 · 待命 %1$s</string>
+    <string name="status_running">运行中</string>
+    <string name="status_waiting">待命</string>
+    <string name="btn_pending">已下发</string>
     <string name="beat_none">未收到心跳</string>
     <string name="target_missing">未安装 %1$s</string>
     <string name="target_ok">%1$s · %2$s</string>

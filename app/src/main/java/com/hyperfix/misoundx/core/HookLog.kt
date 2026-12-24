@@ -15,6 +15,7 @@ import com.hyperfix.misoundx.hook.LiveConfig
 object HookLog {
 
     private var proc = ""
+    private val dedupeLock = Any()
     private var lastLine = ""
     private var lastTime = 0L
 
@@ -62,9 +63,16 @@ object HookLog {
         try {
             val now = System.currentTimeMillis()
             val line = "$level/$tag: $msg"
-            if (line == lastLine && now - lastTime < 300L) return
-            lastLine = line
-            lastTime = now
+            val duplicate = synchronized(dedupeLock) {
+                if (line == lastLine && now - lastTime < 300L) {
+                    true
+                } else {
+                    lastLine = line
+                    lastTime = now
+                    false
+                }
+            }
+            if (duplicate) return
 
             if (Config.MIRROR_TO_XPOSED_LOG) {
                 runCatching { XposedBridge.log("[${Config.LOG_TAG}][$proc] $line") }

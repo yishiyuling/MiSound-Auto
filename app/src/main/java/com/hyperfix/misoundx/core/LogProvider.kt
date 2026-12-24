@@ -157,6 +157,23 @@ class LogProvider : ContentProvider() {
                 }
             }
 
+            // 批量读：一次 IPC 返回多个键，供 2 秒轮询与日志闸门使用
+            "getPrefs" -> {
+                val keys = extras?.getStringArray("keys") ?: emptyArray()
+                val all = Prefs.sp(ctx).all
+                val sub = Bundle()
+                for (k in keys) {
+                    when (val v = all[k]) {
+                        is Boolean -> sub.putBoolean(k, v)
+                        is String -> sub.putString(k, v)
+                        null -> Unit
+                        else -> sub.putString(k, v.toString())
+                    }
+                }
+                out.putBundle("prefs", sub)
+                out.putBoolean("ok", true)
+            }
+
             "ping" -> {
                 out.putBoolean("ok", true)
                 out.putLong("beatAge", LogRepo.heartbeatAge())

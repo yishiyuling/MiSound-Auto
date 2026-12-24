@@ -15,7 +15,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.hyperfix.misoundx.R
 
 /** 圆角 20dp 的分组卡片（主页 / 设置 / 关于共用） */
 @Composable
@@ -77,7 +79,7 @@ internal fun SelectButton(
         }
     ) {
         Text(
-            text = if (pending) "已下发" else label,
+            text = if (pending) stringResource(R.string.btn_pending) else label,
             style = if (compact) MaterialTheme.typography.labelMedium
             else MaterialTheme.typography.labelLarge,
             maxLines = 1

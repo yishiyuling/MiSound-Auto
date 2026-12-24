@@ -85,6 +85,39 @@ object Ipc {
         object Unavailable : PrefLookup()
     }
 
+    /** 批量读取的单个值（当前配置只有布尔与字符串两类） */
+    sealed class PrefValue {
+        data class Bool(val value: Boolean) : PrefValue()
+        data class Str(val value: String) : PrefValue()
+    }
+
+    /**
+     * 一次 IPC 读多个偏好，减少 2 秒轮询 / 日志闸门的 provider 调用次数。
+     * 返回 null 表示通道不可用（调用方走 XSharedPreferences 回退）；
+     * 返回空 map 表示通道可达但键全部不存在。
+     */
+    fun readPrefs(context: Context?, keys: List<String>): Map<String, PrefValue>? {
+        if (keys.isEmpty()) return emptyMap()
+        val b = call(context, "getPrefs", null) {
+            putStringArray("keys", keys.toTypedArray())
+        } ?: return null
+        if (!b.getBoolean("ok", false)) return null
+        val sub = b.getBundle("prefs") ?: return emptyMap()
+        val out = HashMap<String, PrefValue>(keys.size)
+        for (k in keys) {
+            if (!sub.containsKey(k)) continue
+            @Suppress("DEPRECATION")
+            val v = sub.get(k)
+            when (v) {
+                is Boolean -> out[k] = PrefValue.Bool(v)
+                is String -> out[k] = PrefValue.Str(v)
+                null -> Unit
+                else -> out[k] = PrefValue.Str(v.toString())
+            }
+        }
+        return out
+    }
+
     fun lookupPrefString(context: Context?, key: String): PrefLookup {
         val b = call(context, "getPref", key) {} ?: return PrefLookup.Unavailable
         if (!b.getBoolean("ok", false)) return PrefLookup.Unavailable

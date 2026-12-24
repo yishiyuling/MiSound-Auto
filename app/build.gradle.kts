@@ -14,8 +14,8 @@ android {
         applicationId = "com.hyperfix.misoundx"
         minSdk = 26
         targetSdk = 34
-        versionCode = 48
-        versionName = "0.40.1"
+        versionCode = 49
+        versionName = "0.41.0"
     }
 
     signingConfigs {
@@ -81,6 +81,10 @@ dependencies {
     // Xposed API 只参与编译，不打进 APK。
     // 用本地 jar 而非远程坐标：避免每次配置阶段都去 api.xposed.info 解析。
     compileOnly(files("libs/api-82.jar"))
+
+    // JVM 单元测试（本地 jar，离线构建可用）
+    testImplementation(files("libs/junit-4.13.2.jar"))
+    testImplementation(files("libs/hamcrest-core-1.3.jar"))
 
     // 为什么不用 miuix：其所有发布版本（0.9.0 ~ 0.9.5-rc06）的 AAR 元数据都要求
     // minCompileSdk=37，而当前 SDK 环境只到 android-35，且 build-tools/platform-37

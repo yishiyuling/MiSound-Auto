@@ -7,7 +7,7 @@
 基于 **LSPosed** 的小米「音质音效」接管模块
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.40.1-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.41.0-green.svg)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Android%208%2B-lightgrey.svg)](#快速开始)
 [![LSPosed](https://img.shields.io/badge/LSPosed-module-orange.svg)](#快速开始)
 
@@ -17,7 +17,7 @@
 
 接管目标应用 `com.miui.misound` 的音效档位读写，提供状态监测、档位切换、蓝牙联动、按设备锁定档位与运行日志抓取。界面基于 **Jetpack Compose + Material3**，配色与圆角对齐澎湃 OS 4（HyperOS 4）设计规范。
 
-> 当前版本：**v0.40.1**（versionCode 48）｜UI：Jetpack Compose + Material3
+> 当前版本：**v0.41.0**（versionCode 49）｜UI：Jetpack Compose + Material3
 > 目标应用：`com.miui.misound`（仅注入该进程，**不碰 system_server**）
 > 许可：[Apache-2.0](LICENSE)
 
@@ -182,6 +182,7 @@ Provider authority     : com.hyperfix.misoundx.logs
 | [按钮去重与文案区分](docs/13-按钮去重与文案区分.md) | v0.38.1 合并诊断导出、锁定按钮独立文案、手动/自动恢复区分 |
 | [内部切档通道 B 方案](docs/15-内部切档通道B方案.md) | v0.40.0 AudioEffectCenter 主通道、回读防假成功、A 直写偏好默认降级 |
 | [蓝牙回扬声器沉浸声联动修复](docs/16-蓝牙回扬声器沉浸声联动修复.md) | v0.40.1 B 通道补充 spatial 控制、顺序修正、入口失效降级 |
+| [性能与可维护性优化](docs/17-性能与可维护性优化.md) | v0.41.0 批量 IPC、生命周期轮询、同步合并、过期结果保护、单测与 CI |
 
 ---
 

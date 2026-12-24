@@ -105,8 +105,15 @@ class InternalEffectChannel {
     @Volatile
     private var loggedAvailable = false
 
+    /** 最近一次探测得到的框架支持音效集合（仅 isEffectSupported 至少一项有明确返回时非 null） */
+    @Volatile
+    private var supportedEffects: Set<String>? = null
+
     /** 供引擎快速判断（不触发反射） */
     val isAvailableCached: Boolean get() = available
+
+    /** 框架明确支持且可用的档位集合；未探测/查询不可用时返回 null（不做限制） */
+    fun supportedEffectValues(): Set<String>? = supportedEffects
 
     /**
      * 是否值得尝试内部通道。
@@ -135,15 +142,20 @@ class InternalEffectChannel {
         lastProbeAt = now
         if (ok) {
             available = true
+            val supportPairs = EFFECT_NAMES.associateWith { callBool(isEffectSupportedMethod, it) }
+            if (supportPairs.values.any { it != null }) {
+                supportedEffects = supportPairs.filterValues { it == true }.keys
+            }
             if (!loggedAvailable) {
                 loggedAvailable = true
-                val support = EFFECT_NAMES.joinToString(" ") { "$it=${callBool(isEffectSupportedMethod, it)}" }
+                val support = EFFECT_NAMES.joinToString(" ") { "$it=${supportPairs[it]}" }
                 val avail = EFFECT_NAMES.joinToString(" ") { "$it=${callBool(isEffectAvailableMethod, it)}" }
                 val active = EFFECT_NAMES.joinToString(" ") { "$it=${callBool(isEffectActiveMethod, it)}" }
                 HookLog.i("B", "内部切档通道就绪：$CENTER_CLASS（supported: $support；available: $avail；active: $active）")
             }
         } else {
             available = false
+            supportedEffects = null
             if (lastUnavailableReason != lastLoggedReason) {
                 lastLoggedReason = lastUnavailableReason
                 HookLog.i("B", "内部切档通道不可用（$lastUnavailableReason），降级偏好/直写偏好通道")

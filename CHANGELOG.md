@@ -2,6 +2,27 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.41.0（versionCode 49）
+
+主项目性能与可维护性优化（行为保持不变）：
+
+- UI 轮询随生命周期：`AppRoot` 用 `LocalLifecycleOwner` 监听 `ON_RESUME/ON_PAUSE`，
+  仅在前台 RESUMED 时运行 2 秒轮询，退后台自动暂停；设备列表仅在内容变化时赋值
+- 批量 IPC：`LogProvider` 新增 `getPrefs`（一次返回多键），`Ipc.readPrefs`；
+  `pollCommand` 每拍一次批量读齐 `enabled / cmd_effect / device_lock_<dev>`，
+  `ConfigFlag.readAll` 改为一次 `Ipc.readPrefs`（LiveConfig 每次 D 日志闸门从 2 次 IPC 降为 1 次）
+- B 成功后的偏好同步合并：`syncStoredEffect` + `syncStoredSpatial` 合并为 `syncStoredState`
+  （一次解析/一次 commit/一次广播），并在内部通道工作线程执行，不再在主线程落盘
+- 并发与过期保护：`applySeq` 序号使 B 通道旧 worker 结果回主线程时自动丢弃；
+  沉浸声内部降级请求 400ms 同目标去重；`HookLog` 去重状态加锁
+- 能力矩阵兜底：未捕获 Preference 合法值集合时，用 `InternalEffectChannel` 探测的
+  `supportedEffectValues()` + `none` 作为合法集合，提前回退不支持的档位
+- 纯逻辑抽取与单测：新增 `EffectPolicy`（目标归一化/手动窗口/间隔闸/重试延迟/沉浸声策略）
+  并由引擎实际调用；新增 `EffectPolicyTest`（13 个 JUnit 用例）；CI 增加 `unit-test` 任务
+- 文案资源化：`已下发 / 运行中 / 待命` 移入 `strings.xml`；README 已知限制版本号更新
+- `verify_repo` P0–P12 共 61 项不变量；`verify_apk` 关键符号 34 项
+- 版本 0.40.1(48) → 0.41.0(49)
+
 ## v0.40.1（versionCode 48）
 
 修复「蓝牙切回扬声器时杜比已生效但沉浸声没有自动打开」：

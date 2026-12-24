@@ -13,7 +13,7 @@
     6. 自定义壁纸相关残留为 0
     7. Kotlin 注释中无会导致 unclosed comment 的 /* 路径通配
     8. 仓库中不含构建产物
-    9. 切换链路、设备锁定、界面去重、内部切档与沉浸声联动不变量（P0-P11）仍在
+    9. 切换链路、设备锁定、界面去重、内部切档、沉浸声联动与性能优化不变量（P0-P12）仍在
 """
 
 from __future__ import annotations
@@ -220,6 +220,10 @@ strings_text = read(RES / "values" / "strings.xml")
 about_text = read(JAVA / "com/hyperfix/misoundx/ui/compose/AboutScreen.kt")
 settings_text = read(JAVA / "com/hyperfix/misoundx/ui/compose/SettingsScreen.kt")
 internal_text = read(JAVA / "com/hyperfix/misoundx/hook/InternalEffectChannel.kt")
+logprovider_text = read(JAVA / "com/hyperfix/misoundx/core/LogProvider.kt")
+configflag_text = read(JAVA / "com/hyperfix/misoundx/hook/ConfigFlag.kt")
+loghook_text = read(JAVA / "com/hyperfix/misoundx/core/HookLog.kt")
+workflow_text = read(ROOT / ".github" / "workflows" / "verify.yml")
 
 invariants = {
     "P0-1 被拒不当成功": "onApplyRejected" in engine_text,
@@ -267,15 +271,25 @@ invariants = {
     "P10-2 内部通道框架 API": "android.media.audiofx.AudioEffectCenter" in internal_text and "setEffectActive" in internal_text and "isEffectActive" in internal_text,
     "P10-3 内部通道回读防假成功": "readback-mismatch" in internal_text and "Result.Ok" in internal_text,
     "P10-4 A 降级路径保留": "private fun executeFallback" in engine_text and "fallbackWrite(context, actual, reason)" in engine_text,
-    "P10-5 B 成功后同步偏好存储": "syncStoredEffect" in engine_text and "resolveEffectStoreName" in engine_text,
+    "P10-5 B 成功后同步偏好存储": "syncStoredState" in engine_text and "resolveEffectStoreName" in engine_text,
     "P11-1 B 通道支持沉浸声": "EFFECT_SPATIAL" in internal_text and "applySpatialAndVerify" in internal_text and "readSpatialActive" in internal_text,
     "P11-2 B 主路径联动沉浸声": "bHandleSpatial" in engine_text and "SpatialOutcome" in engine_text,
     "P11-3 沉浸声偏好失效降级 B": "trySetSpatialByPref" in engine_text and "applySpatialInternal" in engine_text,
     "P11-4 沉浸声入口延迟清理": "spatialPrefStale" in engine_text and "沉浸声偏好已从界面移除" in engine_text,
-    "P11-5 B 沉浸声成功后同步偏好": "syncStoredSpatial" in engine_text and "同步沉浸声偏好" in engine_text,
+    "P11-5 B 沉浸声成功后同步偏好": "syncStoredState" in engine_text and "同步沉浸声偏好" in engine_text,
+    "P12-1 批量 IPC 读取": "fun readPrefs(" in ipc_text and '"getPrefs"' in logprovider_text and '"keys"' in logprovider_text,
+    "P12-2 布尔配置批量读取": "Ipc.readPrefs(context, keys)" in configflag_text,
+    "P12-3 轮询批量快照": "val pollKeys" in engine_text and "snapshotLockLookup" in engine_text,
+    "P12-4 B 同步合并": "private fun syncStoredState" in engine_text and "syncStoredEffect" not in engine_text and "syncStoredSpatial" not in engine_text,
+    "P12-5 内部结果过期保护": "applySeq" in engine_text and "丢弃过期的内部通道结果" in engine_text,
+    "P12-6 沉浸声降级去重": "SPATIAL_FALLBACK_DEDUPE_MS" in engine_text,
+    "P12-7 UI 轮询随生命周期": "LocalLifecycleOwner" in approot_text and "ON_PAUSE" in approot_text,
+    "P12-8 日志去重并发安全": "dedupeLock" in loghook_text,
+    "P12-9 纯策略单测与 CI": (ROOT / "app" / "src" / "test" / "java" / "com" / "hyperfix" / "misoundx" / "hook" / "EffectPolicyTest.kt").exists() and "testReleaseUnitTest" in workflow_text,
+    "P12-10 能力矩阵兜底": "supportedEffectValues" in internal_text and "supportedEffectValues()" in engine_text,
 }
 missing_inv = [k for k, ok in invariants.items() if not ok]
-check("9. 切换链路、设备锁定、界面去重、内部切档与沉浸声联动不变量（P0-P11）", not missing_inv,
+check("9. 切换链路、设备锁定、界面去重、内部切档、沉浸声联动与性能优化不变量（P0-P12）", not missing_inv,
       f"缺失 {len(missing_inv)}: {', '.join(missing_inv)}" if missing_inv
       else f"{len(invariants)} 项全在")
 

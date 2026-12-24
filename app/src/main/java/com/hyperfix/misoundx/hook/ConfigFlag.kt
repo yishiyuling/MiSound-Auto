@@ -1,6 +1,7 @@
 package com.hyperfix.misoundx.hook
 
 import android.content.Context
+import com.hyperfix.misoundx.core.Ipc
 import com.hyperfix.misoundx.core.RemotePrefs
 
 /**
@@ -46,9 +47,23 @@ object ConfigFlag {
      * 而不是用半新半旧的值做决定。
      */
     fun readAll(context: Context?, keys: List<String>): Map<String, Boolean>? {
+        if (keys.isEmpty()) return emptyMap()
+        // 一轮批量 IPC 取回所有键；通道不可达时 snapshot=null，逐键走 XSP 回退
+        val snapshot = if (context != null) {
+            runCatching { Ipc.readPrefs(context, keys) }.getOrNull()
+        } else {
+            null
+        }
         val out = LinkedHashMap<String, Boolean>(keys.size)
         for (k in keys) {
-            val v = read(context, k) ?: return null
+            val direct = snapshot?.get(k)
+            if (direct is Ipc.PrefValue.Bool) {
+                out[k] = direct.value
+                continue
+            }
+            // provider 不可达 / 键不存在 / 非布尔：沿用 XSP 回退（先确认键存在）
+            if (!RemotePrefs.contains(k)) return null
+            val v = runCatching { RemotePrefs.bool(k, false) }.getOrNull() ?: return null
             out[k] = v
         }
         return out
