@@ -775,9 +775,10 @@ class EffectSwitchEngine : EffectRule {
         lockValue: String?
     ) {
         // 能力探测（P2）：目标应用不接受该档位时回退到小米音效（若可用），避免反复被拒
-        // 未捕获到 Preference 合法值集合时，用内部通道能力矩阵兜底（none 始终允许）
+        // 未捕获到 Preference 合法值集合时，用内部通道能力矩阵兜底（none 始终允许；空集视为未知不限制）
         val allowed = allowedValues
-            ?: internalChannel.supportedEffectValues()?.let { it + Config.EFFECT_NONE }
+            ?: internalChannel.supportedEffectValues()?.takeIf { it.isNotEmpty() }
+                ?.let { it + Config.EFFECT_NONE }
         val actual: String = when (val normalized = EffectPolicy.normalizeTarget(value, allowed)) {
             is EffectPolicy.Normalized.Apply -> normalized.value
             is EffectPolicy.Normalized.Fallback -> {
@@ -799,19 +800,19 @@ class EffectSwitchEngine : EffectRule {
                 return
             }
         }
+        // 切换序号：每次 apply 都递增（无论是否走 B），用于丢弃任何更旧的异步结果
+        val seq = ++applySeq
         // B 方案主通道：内部音频 API 不依赖 Preference 页面；失败/不可用再走原偏好路径与 A 直写兜底
         if (internalChannel.shouldTry()) {
             val appCtx = context.applicationContext ?: context
-            // 切换序号：worker 结果回主线程时若已有更新的 apply，丢弃过期结果，避免旧回调覆盖新目标
-            val seq = ++applySeq
             internalExecutor.execute {
                 val result = runCatching { internalChannel.applyAndVerify(appCtx, actual) }
                     .getOrElse { t ->
                         InternalEffectChannel.Result.Mismatch(null, "ex:${t.javaClass.simpleName}")
                     }
-                // B 主音效回读确认后，在同一工作线程内联动沉浸声：
-                // 必须在 setEffectDeactivate 之后执行，否则刚开的 spatial 可能又被清掉
-                val spatialResult = if (result is InternalEffectChannel.Result.Ok) {
+                // 已被更新的 apply 取代：不再联动沉浸声、同步偏好或投递结果
+                val latest = seq == applySeq
+                val spatialResult = if (result is InternalEffectChannel.Result.Ok && latest) {
                     runCatching { bHandleSpatial(appCtx, actual, reason) }
                         .getOrElse { t ->
                             HookLog.w(
@@ -824,7 +825,7 @@ class EffectSwitchEngine : EffectRule {
                     SpatialBResult(SpatialOutcome.SKIPPED, null)
                 }
                 // 主音效与沉浸声合并为一次偏好同步（一次解析、一次提交、一次广播），仍在工作线程执行
-                if (result is InternalEffectChannel.Result.Ok) {
+                if (result is InternalEffectChannel.Result.Ok && latest) {
                     syncStoredState(
                         appCtx,
                         effect = actual,
@@ -1275,8 +1276,7 @@ class EffectSwitchEngine : EffectRule {
         reason: String,
         allowInternal: Boolean = true
     ) {
-        val linkEnabled = RemotePrefs.bool(context, Config.PREF_SPATIAL_WITH_DOLBY, true)
-        if (EffectPolicy.dolbySpatialWanted(effect, linkEnabled)) {
+        if (effect == Config.EFFECT_DOLBY) {
             setSpatial(context, true, reason, allowInternal = allowInternal)
             return
         }
@@ -1375,9 +1375,9 @@ class EffectSwitchEngine : EffectRule {
             if (devId != DEV_ID_NONE) add(lockKey)
         }
         val snap = runCatching { Ipc.readPrefs(ctx, pollKeys) }.getOrNull()
-        val enabled = when (val v = snap?.get(PrefKeys.ENABLED)) {
-            is Ipc.PrefValue.Bool -> v.value
-            else -> RemotePrefs.bool(ctx, PrefKeys.ENABLED, true)
+        val enabled = when (snap) {
+            null -> RemotePrefs.bool(ctx, PrefKeys.ENABLED, true)
+            else -> (snap[PrefKeys.ENABLED] as? Ipc.PrefValue.Bool)?.value ?: true
         }
         if (!enabled) return
         val lockLookup = snapshotLockLookup(snap, lockKey)
@@ -1386,10 +1386,10 @@ class EffectSwitchEngine : EffectRule {
         runCatching { maybeSilentRecover(ctx) }
 
         // 走 provider 批量结果读实时命令；通道不可达时回退 XSharedPreferences
-        val raw = when (val v = snap?.get(PrefKeys.CMD_SLOT)) {
-            is Ipc.PrefValue.Str -> v.value
-            null -> RemotePrefs.string(ctx, PrefKeys.CMD_SLOT, "")
-            else -> ""
+        val raw = if (snap == null) {
+            RemotePrefs.string(ctx, PrefKeys.CMD_SLOT, "")
+        } else {
+            (snap[PrefKeys.CMD_SLOT] as? Ipc.PrefValue.Str)?.value ?: ""
         }
         if (raw.isNotEmpty() && raw != lastCmd) {
             lastCmd = raw

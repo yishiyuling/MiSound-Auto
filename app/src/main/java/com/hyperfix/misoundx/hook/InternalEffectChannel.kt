@@ -144,7 +144,16 @@ class InternalEffectChannel {
             available = true
             val supportPairs = EFFECT_NAMES.associateWith { callBool(isEffectSupportedMethod, it) }
             if (supportPairs.values.any { it != null }) {
-                supportedEffects = supportPairs.filterValues { it == true }.keys
+                val availablePairs = EFFECT_NAMES.associateWith {
+                    callBool(isEffectAvailableMethod, it)
+                }
+                supportedEffects = supportPairs
+                    .filter { (effect, supported) ->
+                        supported == true && availablePairs[effect] != false
+                    }
+                    .keys
+            } else {
+                supportedEffects = null
             }
             if (!loggedAvailable) {
                 loggedAvailable = true
