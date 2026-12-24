@@ -2,6 +2,22 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.42.0（versionCode 51）
+
+界面风格切换为 **Liquid Glass 液态玻璃**（参考 [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)，仅渲染层，业务链路不变）：
+
+- 新增 `ui/liquid/` 五个文件：`LiquidEngine`（RuntimeShader / Backdrop 采样 / 图层录制）、
+  `LiquidModifiers`（drawBackdrop / layerBackdrop / Highlight / Shadow / InnerShadow）、
+  `LiquidComponents`（流体光影背景、玻璃卡片、弹性按钮、水滴开关、悬浮顶栏 / 标签栏 / 侧栏）、
+  `LiquidPhysics`（弹簧 / 阻尼 / 手势物理）、`LiquidIcons`（自绘线性图标）
+- 双层折射管线：`meshBackdrop` 录制流体背景供页面内玻璃采样；`contentBackdrop` 录制背景 + 滚动内容供悬浮顶栏 / 导航采样，滚动穿透折射
+- 三个页面改为液态玻璃渲染：主页玻璃状态卡 + 胶囊档位 / 沉浸声按钮；设置页水滴开关 + 玻璃设备锁定；关于页品牌卡 + 玻璃操作卡
+- 边到边沉浸：`MainActivity` 开启 `setDecorFitsSystemWindows(false)`，`AppRoot` 随深浅色同步状态栏 / 导航条图标
+- 保留 v0.41.1 全部行为：生命周期轮询（RESUMED 才轮询）、批量 IPC、B/A 双通道、统一回读校验、单测与静态校验
+- 补全文案资源化（`home_effect_section/home_spatial_*/about_badge_liquid`、组件 `btn_pending`）
+- 配色更新为 Liquid Glass 色板（accent / status / scrim），`docs/18` 记录风格来源与架构
+- 版本 0.41.1(50) → 0.42.0(51)
+
 ## v0.41.1（versionCode 50）
 
 架构收口（行为保持不变，未推送）：

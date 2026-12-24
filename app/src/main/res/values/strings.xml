@@ -39,6 +39,12 @@
     <string name="age_hours">%1$d 小时前</string>
 
     <string name="section_test">切换</string>
+    <string name="home_effect_section">音效模式</string>
+    <string name="home_spatial_section">空间沉浸声</string>
+    <string name="home_spatial_on">沉浸声 · 开</string>
+    <string name="home_spatial_off">沉浸声 · 关</string>
+    <string name="home_spatial_unknown">沉浸声 · 未知</string>
+    <string name="about_badge_liquid">v%1$s · Liquid Glass</string>
     <string name="btn_misound">小米音效</string>
     <string name="btn_dolby">杜比</string>
     <string name="btn_none">原声</string>

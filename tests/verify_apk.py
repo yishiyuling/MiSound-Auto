@@ -14,7 +14,7 @@
     6. 非 debuggable 构建
     7. 无 android.permission.* 危险权限
     8. 签名有效（apksigner verify）
-    9. 切换链路、设备锁定、界面去重、内部切档、沉浸声联动与性能优化 P0-P12 关键符号在 dex 中
+    9. 切换链路、设备锁定、界面去重、内部切档、沉浸声联动、性能优化与液态玻璃 P0-P13 关键符号在 dex 中
 """
 
 from __future__ import annotations
@@ -130,6 +130,8 @@ def main() -> int:
         "InternalEffectChannel", "applyAndVerify", "executeFallback", "syncStoredState",
         "applySpatialAndVerify", "readSpatialActive", "bHandleSpatial",
         "EffectPolicy", "readPrefs", "supportedEffectValues", "EngineStorage",
+        "LiquidGlassCard", "LiquidGlassButton", "LiquidGlassToggle", "LiquidFloatingBottomTabs",
+        "LiquidMeshBackground", "LiquidTopBar", "layerBackdrop",
     ]
     dex = b""
     try:
@@ -139,7 +141,7 @@ def main() -> int:
         check("9. dex 可读", False, f"{e.__class__.__name__}: {e}")
     missing = [s for s in symbols if s.encode("utf-8") not in dex]
     check(
-        "9. 切换链路、设备锁定、界面去重、内部切档、沉浸声联动与性能优化关键符号在 dex 中",
+        "9. 切换链路、设备锁定、界面去重、内部切档、沉浸声联动、性能优化与液态玻璃关键符号在 dex 中",
         not missing,
         f"缺失: {missing}" if missing else f"{len(symbols)} 项全在",
     )

@@ -21,8 +21,8 @@
     <color name="hx_divider">#1FFFFFFF</color>
 
     <!-- 强调色 -->
-    <color name="hx_accent">#277AF7</color>
-    <color name="hx_accent_text">#4788FF</color>
+    <color name="hx_accent">#0A91FF</color>
+    <color name="hx_accent_text">#52ADFF</color>
     <color name="hx_on_accent">#FFFFFF</color>
     <!-- 选中态：onBackground @ 12% -->
     <color name="hx_accent_container">#1FFFFFFF</color>
@@ -33,12 +33,12 @@
     <color name="status_ok_bg">#1A3825</color>
     <color name="status_warn_bg">#3A2B14</color>
     <color name="status_err_bg">#3D1C1C</color>
-    <color name="status_ok_glyph">#36D167</color>
-    <color name="status_warn_glyph">#E08A2B</color>
-    <color name="status_err_glyph">#DC3545</color>
-    <color name="hx_dot_ok">#36D167</color>
-    <color name="hx_dot_warn">#E08A2B</color>
-    <color name="hx_dot_err">#DC3545</color>
+    <color name="status_ok_glyph">#30D158</color>
+    <color name="status_warn_glyph">#FF9F0A</color>
+    <color name="status_err_glyph">#FF453A</color>
+    <color name="hx_dot_ok">#30D158</color>
+    <color name="hx_dot_warn">#FF9F0A</color>
+    <color name="hx_dot_err">#FF453A</color>
     <color name="hx_icon_bg">#FFFFFF</color>
 
     <!-- 玻璃底 -->
@@ -77,11 +77,11 @@
     <color name="switch_off_thumb">#666666</color>
     <color name="switch_off_track">#33666666</color>
 
-    <!-- 启动遮罩 -->
-    <color name="scrim_solid">#000000</color>
-    <color name="scrim_mid">#59000000</color>
-    <color name="scrim_clear">#00000000</color>
-    <color name="launch_bg">#000000</color>
+    <!-- 启动遮罩：与 Liquid Glass 深色首帧一致 -->
+    <color name="scrim_solid">#040914</color>
+    <color name="scrim_mid">#59040914</color>
+    <color name="scrim_clear">#00040914</color>
+    <color name="launch_bg">#040914</color>
 
     <!-- 交互光效 -->
     <color name="glow_tap">#66277AF7</color>

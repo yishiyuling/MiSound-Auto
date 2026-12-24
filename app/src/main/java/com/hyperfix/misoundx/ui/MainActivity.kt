@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.view.WindowCompat
 import com.hyperfix.misoundx.core.LogRepo
 import com.hyperfix.misoundx.core.Prefs
 import com.hyperfix.misoundx.ui.compose.AppRoot
@@ -26,6 +27,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         LogRepo.attach(applicationContext)
         Prefs.ensureToken(applicationContext)
+
+        // 沉浸式边到边：让液态玻璃流体光影铺满状态栏与导航栏后方
+        WindowCompat.setDecorFitsSystemWindows(window, false)
 
         // 主题已把状态栏/导航条设为透明，再关掉导航条对比度强制，
         // 否则系统会在透明导航条后再糊一层 scrim，看起来不沉浸。

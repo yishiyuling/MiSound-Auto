@@ -13,7 +13,7 @@
     6. 自定义壁纸相关残留为 0
     7. Kotlin 注释中无会导致 unclosed comment 的 /* 路径通配
     8. 仓库中不含构建产物
-    9. 切换链路、设备锁定、界面去重、内部切档、沉浸声联动与性能优化不变量（P0-P12）仍在
+    9. 切换链路、设备锁定、界面去重、内部切档、沉浸声联动、性能优化与液态玻璃不变量（P0-P13）仍在
 """
 
 from __future__ import annotations
@@ -225,6 +225,14 @@ configflag_text = read(JAVA / "com/hyperfix/misoundx/hook/ConfigFlag.kt")
 engine_storage_text = read(JAVA / "com/hyperfix/misoundx/hook/EngineStorage.kt")
 loghook_text = read(JAVA / "com/hyperfix/misoundx/core/HookLog.kt")
 workflow_text = read(ROOT / ".github" / "workflows" / "verify.yml")
+liquid_dir = JAVA / "com/hyperfix/misoundx/ui/liquid"
+liquid_engine_text = read(liquid_dir / "LiquidEngine.kt")
+liquid_modifiers_text = read(liquid_dir / "LiquidModifiers.kt")
+liquid_components_text = read(liquid_dir / "LiquidComponents.kt")
+liquid_physics_text = read(liquid_dir / "LiquidPhysics.kt")
+liquid_icons_text = read(liquid_dir / "LiquidIcons.kt")
+components_text = read(JAVA / "com/hyperfix/misoundx/ui/compose/Components.kt")
+mainactivity_text = read(JAVA / "com/hyperfix/misoundx/ui/MainActivity.kt")
 
 invariants = {
     "P0-1 被拒不当成功": "onApplyRejected" in engine_text,
@@ -290,9 +298,16 @@ invariants = {
     "P12-10 能力矩阵兜底": "supportedEffectValues" in internal_text and "supportedEffectValues()" in engine_text,
     "P12-11 引擎存储拆分": "EngineStorage" in engine_text and "class EngineStorage" in engine_storage_text,
     "P12-12 统一回读校验": "enum class VerifyChannel" in engine_text and "verifyInternalApplied" not in engine_text,
+    "P13-1 液态玻璃渲染引擎": "class LiquidRuntimeShader" in liquid_engine_text and "fun rememberLayerBackdrop" in liquid_engine_text and "fun Modifier.drawBackdrop" in liquid_modifiers_text and "fun Modifier.layerBackdrop" in liquid_modifiers_text,
+    "P13-2 双层折射管线": "meshBackdrop" in approot_text and "contentBackdrop" in approot_text and "layerBackdrop(" in approot_text,
+    "P13-3 悬浮导航与流体背景": all(k in approot_text for k in ("LiquidFloatingBottomTabs", "LiquidFloatingSideRail", "LiquidMeshBackground", "LiquidTopBar")),
+    "P13-4 边到边沉浸与系统栏适配": "setDecorFitsSystemWindows" in mainactivity_text and "isAppearanceLightStatusBars" in approot_text and "isAppearanceLightNavigationBars" in approot_text,
+    "P13-5 液态玻璃组件接入三页": "LiquidGlassCard" in components_text and "LiquidGlassToggle" in settings_text and "LiquidGlassActionCard" in about_text and "LiquidGlassButton" in home_text,
+    "P13-6 液态组件文件齐全": all(read(liquid_dir / f) for f in ("LiquidEngine.kt", "LiquidModifiers.kt", "LiquidComponents.kt", "LiquidPhysics.kt", "LiquidIcons.kt")),
+    "P13-7 液态文案资源化": "R.string.btn_pending" in components_text and "R.string.about_badge_liquid" in about_text and "R.string.home_effect_section" in home_text and "R.string.home_spatial_on" in home_text,
 }
 missing_inv = [k for k, ok in invariants.items() if not ok]
-check("9. 切换链路、设备锁定、界面去重、内部切档、沉浸声联动与性能优化不变量（P0-P12）", not missing_inv,
+check("9. 切换链路、设备锁定、界面去重、内部切档、沉浸声联动、性能优化与液态玻璃不变量（P0-P13）", not missing_inv,
       f"缺失 {len(missing_inv)}: {', '.join(missing_inv)}" if missing_inv
       else f"{len(invariants)} 项全在")
 

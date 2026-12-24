@@ -7,7 +7,7 @@
 基于 **LSPosed** 的小米「音质音效」接管模块
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.41.1-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.42.0-green.svg)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Android%208%2B-lightgrey.svg)](#快速开始)
 [![LSPosed](https://img.shields.io/badge/LSPosed-module-orange.svg)](#快速开始)
 
@@ -15,9 +15,9 @@
 
 ---
 
-接管目标应用 `com.miui.misound` 的音效档位读写，提供状态监测、档位切换、蓝牙联动、按设备锁定档位与运行日志抓取。界面基于 **Jetpack Compose + Material3**，配色与圆角对齐澎湃 OS 4（HyperOS 4）设计规范。
+接管目标应用 `com.miui.misound` 的音效档位读写，提供状态监测、档位切换、蓝牙联动、按设备锁定档位与运行日志抓取。界面基于 **Jetpack Compose + Material3**，采用参考 Kyant0/AndroidLiquidGlass 实现的 **Liquid Glass 液态玻璃** 视觉风格。
 
-> 当前版本：**v0.41.1**（versionCode 50）｜UI：Jetpack Compose + Material3
+> 当前版本：**v0.42.0**（versionCode 51）｜UI：Jetpack Compose + Liquid Glass 液态玻璃
 > 目标应用：`com.miui.misound`（仅注入该进程，**不碰 system_server**）
 > 许可：[Apache-2.0](LICENSE)
 
@@ -33,7 +33,7 @@
 | 按设备锁定 | 为扬声器与每台蓝牙/有线设备固定档位，连上即生效；可随时解锁恢复自动规则；未锁定的设备沿用蓝牙切原声 / 其它恢复上次档位 |
 | 抓取日志 | 关于页一键把运行日志复制到剪贴板，便于反馈问题 |
 | 高刷新率 | 仅为本窗口申请 120Hz，系统可覆盖 |
-| 响应式界面 | 手机底部 `NavigationBar`；≥600dp 大屏切换为左侧 `NavigationRail`（Compose 实现） |
+| 响应式界面 | 手机底部悬浮液态玻璃胶囊标签栏；≥600dp 大屏切换为左侧悬浮导览条（Compose 实现） |
 
 **明确不做**：不注入系统框架、不枚举全部安装包、不收集数据、不联网。
 
@@ -68,7 +68,7 @@ v0.30.0 起 UI 迁移到 Compose，构建改用 **Gradle**（wrapper 已内置�
 > View 时代的手工构建链（`tools/build_apk.sh`）已移除，请统一使用 Gradle 构建。
 
 > 关于 miuix：所有 miuix 发布版本都要求 `minCompileSdk=37`，当前 SDK 只到 35，
-> 因此组件库使用 Material3 + 自绘 HyperOS 配色。详见 [docs/09](docs/09-整体迁移Compose.md)。
+> 因此组件库使用 Material3 + 自绘 Liquid Glass 组件（`ui/liquid/`）。详见 [docs/09](docs/09-整体迁移Compose.md)、[docs/18](docs/18-LiquidGlass液态玻璃风格.md)。
 
 ### 3. 安装与启用
 
@@ -109,7 +109,8 @@ adb shell sh /data/local/tmp/verify_injection.sh
 │       │   ├── core/                 # 偏好、日志仓库、IPC、Hook 日志
 │       │   ├── hook/                 # 引擎、探针、规则、配置读取
 │       │   └── ui/                   # MainActivity、Splash、UiState、UiMetrics
-│       │       └── compose/          # AppRoot / AppState / 三个 Screen
+│       │       ├── compose/          # AppRoot / AppState / 三个 Screen
+│       │       └── liquid/           # Liquid Glass 引擎、折射管线、流体背景与玻璃组件
 │       └── res/                      # values / drawable / mipmap（旧布局已移除）
 ├── docs/                             # 迭代与改造说明
 ├── tests/                            # 静态验证脚本（无需设备）
@@ -124,7 +125,8 @@ adb shell sh /data/local/tmp/verify_injection.sh
 
 架构说明：
 
-- **v0.30.0 起 UI 为 Jetpack Compose**：`ui/compose/AppRoot` 负责主题与脚手架，`AppState` 持有可观察状态与业务动作，三个 Screen 只负责渲染；`core/*` 与 `hook/*` 零改动
+- **v0.30.0 起 UI 为 Jetpack Compose**：`ui/compose/AppRoot` 负责主题、双层折射管线与悬浮导航，`AppState` 持有可观察状态与业务动作，三个 Screen 只负责渲染；`core/*` 与 `hook/*` 零改动
+- **v0.42.0 起渲染层为 Liquid Glass**：`ui/liquid/` 提供 RuntimeShader 引擎、Backdrop 折射采样、高光/阴影修饰符、流体光影背景与玻璃卡片/按钮/开关/悬浮标签栏；页面结构与状态管理保持不变
 - v0.17.0 曾参考 [HyperExtreme](https://github.com/22Frederic/HyperExtreme) 的组织方式做重构——只提炼设计思路，不复制代码（该项目为 AGPL-3.0）
 - `UiState.kt` 状态对象化；`UiMetrics.kt` 集中动效/刷新常量
 - `hook/ConfigFlag.kt` 统一跨进程配置读取，解决 `XSharedPreferences` 快照缓存导致的开关失效
@@ -133,14 +135,14 @@ adb shell sh /data/local/tmp/verify_injection.sh
 
 ## 风格来源与引用
 
-界面风格参考 [YuKongA/miuix](https://github.com/YuKongA/miuix)（上游 [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix)）——一个面向 Compose Multiplatform 的 **HyperOS / miuix 风格 UI 组件库**（Apache-2.0）。
+界面风格参考 [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)（Apache-2.0）——面向 Compose Multiplatform 的 **Liquid Glass** 效果库（Backdrop 折射、高光描边、阴影、内阴影与 Catalog 示例组件）。
 
 | 项 | 说明 |
 |---|---|
-| 仓库用途 | 提供与小米 HyperOS 设计规范一致的 Compose 组件（Scaffold、Card、Switch、NavigationBar、Glass 等），支持 Android / Desktop / iOS / Web |
-| 引用方式 | **仅作设计规范参考**：配色、圆角、字阶、组件尺寸对齐其规范；**未引入其代码或 Maven 依赖** |
-| 与当前项目的关系 | 非 fork、非依赖。当前 UI 基于 Jetpack Compose + Material3 自实现；miuix 所有发布版本均要求 `minCompileSdk=37`，当前 SDK 35 环境无法接入，详见 [docs/09](docs/09-整体迁移Compose.md) |
-| 后续演进 | SDK 升到 37 后，可将 `ui/compose/` 下的容器组件替换为 miuix，业务层不受影响 |
+| 仓库用途 | 提供 Backdrop 采样折射、RuntimeShader 着色、高光/阴影修饰符及 Liquid 按钮、开关、滑块、底部标签栏等示例组件 |
+| 引用方式 | **适配后引用其实现思路与着色器/修饰符结构**：上游 `kmp` 分支要求 Compose 1.13 + AGP 9.5.3 + KMP，当前 SDK 35 / Compose 1.9.0 环境无法直接依赖；已在 `ui/liquid/` 中落地等价实现（`LiquidEngine` / `LiquidModifiers` / `LiquidComponents` / `LiquidPhysics` / `LiquidIcons`），不引入外部 Maven 依赖 |
+| 与当前项目的关系 | 非 fork、非依赖；仅渲染层替换，`AppState` 与 `core/*`、`hook/*` 业务链路不变 |
+| 后续演进 | 升级到 Compose 1.13+ 后，可把 `ui/liquid/` 替换为上游 `backdrop` 库，页面层无需改动 |
 
 ---
 
@@ -183,6 +185,7 @@ Provider authority     : com.hyperfix.misoundx.logs
 | [内部切档通道 B 方案](docs/15-内部切档通道B方案.md) | v0.40.0 AudioEffectCenter 主通道、回读防假成功、A 直写偏好默认降级 |
 | [蓝牙回扬声器沉浸声联动修复](docs/16-蓝牙回扬声器沉浸声联动修复.md) | v0.40.1 B 通道补充 spatial 控制、顺序修正、入口失效降级 |
 | [性能与可维护性优化](docs/17-性能与可维护性优化.md) | v0.41.0 批量 IPC、生命周期轮询、同步合并、过期结果保护、单测与 CI |
+| [LiquidGlass 液态玻璃风格](docs/18-LiquidGlass液态玻璃风格.md) | v0.42.0 流体光影底、双层折射管线、悬浮顶栏/标签栏、玻璃卡片与水滴开关 |
 
 ---
 
@@ -204,7 +207,7 @@ python tests/verify_repo.py
 [Apache License 2.0](LICENSE)。
 
 本项目参考了 HyperExtreme 的组织方式与设计理念，但**未复制其任何代码**；HyperExtreme 为 AGPL-3.0，两者许可独立。
-界面风格参考 [YuKongA/miuix](https://github.com/YuKongA/miuix)（Apache-2.0）的设计规范，同样未复制其代码、未引入依赖。
+界面风格参考 [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)（Apache-2.0）；`ui/liquid/` 为适配 Compose 1.9.0 后的等价实现，未引入其 Gradle 模块依赖。
 
 ### 第三方组件
 

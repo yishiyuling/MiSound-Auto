@@ -23,9 +23,9 @@
     <!-- 分割线：低透明黑，避免白线 -->
     <color name="hx_divider">#1F000000</color>
 
-    <!-- 强调色：HyperOS 蓝；_text 为同色相加深版，专供小字号文字 -->
-    <color name="hx_accent">#3482FF</color>
-    <color name="hx_accent_text">#1A5FC4</color>
+    <!-- 强调色：Liquid Glass 亮蓝 -->
+    <color name="hx_accent">#0088FF</color>
+    <color name="hx_accent_text">#006AD6</color>
     <color name="hx_on_accent">#FFFFFF</color>
     <!-- 淡底：选中胶囊、按压态、文字选中高亮（onBackground @ 6%） -->
     <color name="hx_accent_container">#0F000000</color>
@@ -33,16 +33,16 @@
     <color name="hx_tertiary_container">#EAF2FF</color>
     <color name="hx_switch_track">#593482FF</color>
 
-    <!-- 状态色：卡面淡染 + 图标 tint，文字始终走 onSurface -->
+    <!-- 状态色：iOS / Liquid Glass 语义色 -->
     <color name="status_ok_bg">#DFFAE4</color>
-    <color name="status_warn_bg">#FDEEDC</color>
-    <color name="status_err_bg">#FDE8E8</color>
-    <color name="status_ok_glyph">#36D167</color>
-    <color name="status_warn_glyph">#E08A2B</color>
-    <color name="status_err_glyph">#DC3545</color>
-    <color name="hx_dot_ok">#36D167</color>
-    <color name="hx_dot_warn">#E08A2B</color>
-    <color name="hx_dot_err">#DC3545</color>
+    <color name="status_warn_bg">#FFF0DB</color>
+    <color name="status_err_bg">#FFE5E3</color>
+    <color name="status_ok_glyph">#34C759</color>
+    <color name="status_warn_glyph">#FF9500</color>
+    <color name="status_err_glyph">#FF3B30</color>
+    <color name="hx_dot_ok">#34C759</color>
+    <color name="hx_dot_warn">#FF9500</color>
+    <color name="hx_dot_err">#FF3B30</color>
     <color name="hx_icon_bg">#FFFFFF</color>
 
     <!-- 玻璃底：为玻璃提供可采样的柔和内容 -->
@@ -81,11 +81,11 @@
     <color name="switch_off_thumb">#B2B2B2</color>
     <color name="switch_off_track">#33B2B2B2</color>
 
-    <!-- 启动遮罩：与首帧 surface 逐字一致 -->
-    <color name="scrim_solid">#F3F3F3</color>
-    <color name="scrim_mid">#59F3F3F3</color>
-    <color name="scrim_clear">#00F3F3F3</color>
-    <color name="launch_bg">#F3F3F3</color>
+    <!-- 启动遮罩：与 Liquid Glass 首帧冰蓝底色一致 -->
+    <color name="scrim_solid">#E7F2FC</color>
+    <color name="scrim_mid">#59E7F2FC</color>
+    <color name="scrim_clear">#00E7F2FC</color>
+    <color name="launch_bg">#E7F2FC</color>
 
     <!-- 交互光效：跟随主色，短促不过冲 -->
     <color name="glow_tap">#593482FF</color>
