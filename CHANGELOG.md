@@ -2,6 +2,17 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.41.1（versionCode 50）
+
+架构收口（行为保持不变，未推送）：
+
+- 引擎存储拆分：新增 `EngineStorage`（193 行），承接状态 SP 读写、applied 持久化、用户记忆、
+  目标应用偏好定位/同步与 A 直写兜底；`EffectSwitchEngine` 保留同名薄封装供状态机调用（1739→1610 行）
+- 统一两套回读校验：`verifyApplied` 与 `verifyInternalApplied` 合并为单一 `verifyApplied(..., VerifyChannel)`，
+  `VerifyChannel.PREF/INTERNAL` 共用过期检查、失配处理与日志（`onVerifyMismatch`）
+- `verify_repo` 新增 P12-11/P12-12（共 63 项）；`verify_apk` 关键符号 35 项
+- 版本 0.41.0(49) → 0.41.1(50)
+
 ## v0.41.0（versionCode 49）
 
 主项目性能与可维护性优化（行为保持不变）：

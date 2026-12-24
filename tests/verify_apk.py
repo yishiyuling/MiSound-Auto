@@ -129,7 +129,7 @@ def main() -> int:
         "clearLock", "watchLockConfig", "lastLockSig",
         "InternalEffectChannel", "applyAndVerify", "executeFallback", "syncStoredState",
         "applySpatialAndVerify", "readSpatialActive", "bHandleSpatial",
-        "EffectPolicy", "readPrefs", "supportedEffectValues",
+        "EffectPolicy", "readPrefs", "supportedEffectValues", "EngineStorage",
     ]
     dex = b""
     try:

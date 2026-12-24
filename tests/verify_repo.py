@@ -222,6 +222,7 @@ settings_text = read(JAVA / "com/hyperfix/misoundx/ui/compose/SettingsScreen.kt"
 internal_text = read(JAVA / "com/hyperfix/misoundx/hook/InternalEffectChannel.kt")
 logprovider_text = read(JAVA / "com/hyperfix/misoundx/core/LogProvider.kt")
 configflag_text = read(JAVA / "com/hyperfix/misoundx/hook/ConfigFlag.kt")
+engine_storage_text = read(JAVA / "com/hyperfix/misoundx/hook/EngineStorage.kt")
 loghook_text = read(JAVA / "com/hyperfix/misoundx/core/HookLog.kt")
 workflow_text = read(ROOT / ".github" / "workflows" / "verify.yml")
 
@@ -276,7 +277,7 @@ invariants = {
     "P11-2 B 主路径联动沉浸声": "bHandleSpatial" in engine_text and "SpatialOutcome" in engine_text,
     "P11-3 沉浸声偏好失效降级 B": "trySetSpatialByPref" in engine_text and "applySpatialInternal" in engine_text,
     "P11-4 沉浸声入口延迟清理": "spatialPrefStale" in engine_text and "沉浸声偏好已从界面移除" in engine_text,
-    "P11-5 B 沉浸声成功后同步偏好": "syncStoredState" in engine_text and "同步沉浸声偏好" in engine_text,
+    "P11-5 B 沉浸声成功后同步偏好": "syncStoredState" in engine_text and "同步沉浸声偏好" in engine_storage_text,
     "P12-1 批量 IPC 读取": "fun readPrefs(" in ipc_text and '"getPrefs"' in logprovider_text and '"keys"' in logprovider_text,
     "P12-2 布尔配置批量读取": "Ipc.readPrefs(context, keys)" in configflag_text,
     "P12-3 轮询批量快照": "val pollKeys" in engine_text and "snapshotLockLookup" in engine_text,
@@ -287,6 +288,8 @@ invariants = {
     "P12-8 日志去重并发安全": "dedupeLock" in loghook_text,
     "P12-9 纯策略单测与 CI": (ROOT / "app" / "src" / "test" / "java" / "com" / "hyperfix" / "misoundx" / "hook" / "EffectPolicyTest.kt").exists() and "testReleaseUnitTest" in workflow_text,
     "P12-10 能力矩阵兜底": "supportedEffectValues" in internal_text and "supportedEffectValues()" in engine_text,
+    "P12-11 引擎存储拆分": "EngineStorage" in engine_text and "class EngineStorage" in engine_storage_text,
+    "P12-12 统一回读校验": "enum class VerifyChannel" in engine_text and "verifyInternalApplied" not in engine_text,
 }
 missing_inv = [k for k, ok in invariants.items() if not ok]
 check("9. 切换链路、设备锁定、界面去重、内部切档、沉浸声联动与性能优化不变量（P0-P12）", not missing_inv,

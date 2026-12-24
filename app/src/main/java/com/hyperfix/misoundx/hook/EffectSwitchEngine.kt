@@ -49,25 +49,26 @@ class EffectSwitchEngine : EffectRule {
 
     override val id: String = "engine"
 
-    private companion object {
-        const val STATE_FILE = "misoundx_state"
-        const val KEY_LAST_USER = "last_user_effect"
-        const val KEY_LAST_USER_DEVICE = "last_user_device"
-        const val KEY_LAST_APPLIED = "last_applied"
-        const val KEY_LAST_APPLIED_DEVICE = "last_applied_device"
+    internal companion object {
+        internal const val TAG = "engine"
+        internal const val STATE_FILE = "misoundx_state"
+        internal const val KEY_LAST_USER = "last_user_effect"
+        internal const val KEY_LAST_USER_DEVICE = "last_user_device"
+        internal const val KEY_LAST_APPLIED = "last_applied"
+        internal const val KEY_LAST_APPLIED_DEVICE = "last_applied_device"
 
         /** 上次成功应用时读取到的锁定值（空串 = 无锁定），用于进程重建后恢复判断 */
-        const val KEY_LAST_APPLIED_LOCK = "last_applied_lock"
+        internal const val KEY_LAST_APPLIED_LOCK = "last_applied_lock"
 
         /** 已消费的 `cmd_effect` 原始值（含时间戳），避免进程重建后重放旧命令 */
-        const val KEY_LAST_CMD = "last_cmd"
+        internal const val KEY_LAST_CMD = "last_cmd"
 
         /**
          * 执行成功后的记忆静默窗口：应用可能在自己的 listener 返回后异步回写档位
          * （常见是回滚成 misound），这段窗口内收到的档位变化只上报真实值、不写用户记忆。
          */
         const val APPLY_QUIET_MS = 1_000L
-        const val KEY_SPATIAL_FORCED = "spatial_forced"
+        internal const val KEY_SPATIAL_FORCED = "spatial_forced"
 
         const val CMD_POLL_MS = 2000L
 
@@ -102,7 +103,7 @@ class EffectSwitchEngine : EffectRule {
         const val REJECT_BACKOFF_MS = 30_000L
 
         /** 入口失效时静默直写偏好的节流间隔（同值 30 秒内不重复写） */
-        const val FALLBACK_THROTTLE_MS = 30_000L
+        internal const val FALLBACK_THROTTLE_MS = 30_000L
 
         /** 设备标识"无输出"（与档位 none 同值但语义不同，避免与 Config.EFFECT_NONE 混淆） */
         const val DEV_ID_NONE = "none"
@@ -237,13 +238,8 @@ class EffectSwitchEngine : EffectRule {
     @Volatile
     private var prefStale = false
 
-    /** 目标应用档位偏好所在的 SharedPreferences 名（直写兜底用） */
-    @Volatile
-    private var prefStoreName: String? = null
-
-    /** 静默直写兜底：上次写入时间与值（节流用） */
-    private var lastFallbackAt = 0L
-    private var lastFallbackValue: String? = null
+    /** 存储与偏好同步（状态 SP / 目标偏好定位 / A 直写兜底） */
+    private val storage = EngineStorage()
 
     /**
      * 最近一次评估/手动命令时的「设备 + 锁定值」签名。
@@ -405,11 +401,7 @@ class EffectSwitchEngine : EffectRule {
             HookLog.d(id, "蓝牙期间的档位=$value 不计入非蓝牙记忆")
             return
         }
-        state(ctx).edit()
-            .putString(KEY_LAST_USER, value)
-            .putString(KEY_LAST_USER_DEVICE, cls)
-            .apply()
-        HookLog.d(id, "记住用户档位=$value（设备=$cls）")
+        storage.rememberUserChoice(cls, value)
     }
 
     /** P3：调度恢复后的首次回读校验 */
@@ -887,7 +879,7 @@ class EffectSwitchEngine : EffectRule {
         }
         HookLog.i("Cal", "$value（engine:$reason, accepted=true, channel=internal）")
         main.postDelayed(
-            { verifyInternalApplied(context, value, reason, devId) },
+            { verifyApplied(context, null, value, reason, devId, VerifyChannel.INTERNAL) },
             VERIFY_DELAY_MS
         )
     }
@@ -974,84 +966,93 @@ class EffectSwitchEngine : EffectRule {
         }
     }
 
+    /** 回读校验通道：Preference 回调路径 / B 内部通道路径 */
+    private enum class VerifyChannel { PREF, INTERNAL }
+
     /**
-     * B 方案执行后二次回读：若框架状态被外部改走，上报真实值、清 applied 并重新排队。
-     * 只做一次，不嵌套重试，避免循环。
+     * 统一回读校验（P1）：执行 300ms 后按通道读取真实状态，发现回写/回滚时上报并处理。
+     *  - PREF：用回调值与控件回读判断回滚，失败时用偏好路径重试一次（不再嵌套校验）
+     *  - INTERNAL：在内部通道工作线程读 isEffectActive，失败时清 applied 并重新排队
      */
-    private fun verifyInternalApplied(
+    private fun verifyApplied(
         context: Context,
+        p: Any?,
         value: String,
         reason: String,
-        devId: String
+        devId: String,
+        channel: VerifyChannel
     ) {
-        if (appliedDevice != devId || appliedValue != value) return
-        if (!internalChannel.shouldTry()) return
-        internalExecutor.execute {
-            val actual = runCatching { internalChannel.readActiveEffect(context) }.getOrNull()
-            main.post {
-                if (appliedDevice != devId || appliedValue != value) return@post
-                if (actual == null || actual == value) {
-                    HookLog.d(id, "内部通道回读一致：$value（$reason）")
-                    return@post
+        if (appliedDevice != devId || appliedValue != value) {
+            HookLog.d(id, "回读跳过：目标已被新状态覆盖（$reason）")
+            return
+        }
+        when (channel) {
+            VerifyChannel.PREF -> {
+                val pref = p ?: return
+                // 注意：execute 已主动 setValue(value)，控件值等于 value 不能证明应用内部已生效；
+                // 只有"应用回调把值改走（回滚）"或控件值被改走才判定失败。
+                val callbackValue = lastCallbackValue
+                val rolledBackByCallback =
+                    lastCallbackAt > lastSwitchAt && callbackValue != null && callbackValue != value
+                val actual = readControlValue(pref)
+                val rolledBackByControl = actual != null && actual != value
+                if (!rolledBackByCallback && !rolledBackByControl) {
+                    HookLog.d(id, "回读未发现回滚（$value，$reason）")
+                    return
                 }
-                HookLog.w(
-                    "B",
-                    "内部通道回读不一致：期望 $value，实际 $actual，上报真实值并重新排队（$reason）"
-                )
-                if (actual in Config.EFFECT_VALUES) reportEffect(actual)
-                appliedDevice = ""
-                appliedValue = null
-                appliedLock = null
-                persistApplied(context)
-                enqueue(value, "$reason|b-verify")
-                scheduleRetry(reason)
+                val real = if (rolledBackByCallback) callbackValue else actual
+                onVerifyMismatch(context, pref, value, real, reason, devId, channel)
+            }
+            VerifyChannel.INTERNAL -> {
+                if (!internalChannel.shouldTry()) return
+                internalExecutor.execute {
+                    val actual = runCatching { internalChannel.readActiveEffect(context) }.getOrNull()
+                    main.post {
+                        if (appliedDevice != devId || appliedValue != value) return@post
+                        if (actual == null || actual == value) {
+                            HookLog.d(id, "回读未发现回滚（$value，$reason）")
+                            return@post
+                        }
+                        onVerifyMismatch(context, null, value, actual, reason, devId, channel)
+                    }
+                }
             }
         }
     }
 
-    /**
-     * 把档位 / 沉浸声状态合并同步到目标应用自己的偏好存储（只在内部通道成功后调用）。
-     * 一次解析、一次提交、一次广播；在内部通道工作线程执行，避免主线程 commit。
-     */
-    private fun syncStoredState(
+    private fun onVerifyMismatch(
         context: Context,
-        effect: String? = null,
-        spatial: Boolean? = null,
-        reason: String
+        p: Any?,
+        value: String,
+        real: String?,
+        reason: String,
+        devId: String,
+        channel: VerifyChannel
     ) {
-        if (effect == null && spatial == null) return
-        runCatching {
-            val name = resolveEffectStoreName(context) ?: (context.packageName + "_preferences")
-            val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
-            val edit = sp.edit()
-            var changed = false
-            if (effect != null) {
-                val old = sp.getString(Config.EFFECT_KEY, null)
-                if (old != effect) {
-                    edit.putString(Config.EFFECT_KEY, effect)
-                    HookLog.d(id, "同步偏好存储：$old → $effect（$name，$reason）")
-                    changed = true
-                }
-            }
-            if (spatial != null) {
-                val had = sp.contains(Config.SPATIAL_KEY)
-                val old = sp.getBoolean(Config.SPATIAL_KEY, false)
-                if (!had || old != spatial) {
-                    edit.putBoolean(Config.SPATIAL_KEY, spatial)
-                    HookLog.d(
-                        id,
-                        "同步沉浸声偏好：${if (had) old.toString() else "无"} → $spatial（$name，$reason）"
-                    )
-                    changed = true
-                }
-            }
-            if (changed) edit.commit()
-            runCatching {
-                context.sendBroadcast(
-                    Intent(Config.REFRESH_ACTION).setPackage(Config.TARGET_PACKAGES.first())
+        if (appliedDevice != devId || appliedValue != value) return
+        if (channel == VerifyChannel.PREF) {
+            HookLog.w(id, "回读发现回写/回滚：期望 $value，实际 $real，重试一次并按实际值上报（$reason）")
+            if (real != null && real in Config.EFFECT_VALUES) reportEffect(real)
+            val l = listener
+            if (l != null && p != null) {
+                execute(
+                    context, p, l, value, "$reason|verify", devId, appliedLock,
+                    allowSpatialRetry = true, verifyRetry = true
                 )
             }
-        }.onFailure { HookLog.d(id, "同步偏好存储失败：${it.javaClass.simpleName}") }
+        } else {
+            HookLog.w(
+                "B",
+                "内部通道回读不一致：期望 $value，实际 $real，上报真实值并重新排队（$reason）"
+            )
+            if (real != null && real in Config.EFFECT_VALUES) reportEffect(real)
+            appliedDevice = ""
+            appliedValue = null
+            appliedLock = null
+            persistApplied(context)
+            enqueue(value, "$reason|b-verify")
+            scheduleRetry(reason)
+        }
     }
 
     /**
@@ -1155,55 +1156,12 @@ class EffectSwitchEngine : EffectRule {
             // 回读校验：一次性修正（verifyRetry 时不再嵌套校验，避免循环）
             if (!verifyRetry) {
                 main.postDelayed(
-                    { verifyApplied(context, p, value, reason, devId) },
+                    { verifyApplied(context, p, value, reason, devId, VerifyChannel.PREF) },
                     VERIFY_DELAY_MS
                 )
             }
         } catch (t: Throwable) {
             onApplyFailure(context, p, value, reason, devId, t)
-        }
-    }
-
-    /**
-     * 执行后回读校验（P1）：300ms 后读回偏好控件真实值。
-     *
-     * 目标应用可能在 `onPreferenceChange` 后异步回写/回滚（例如条件不满足时改回 misound），
-     * 仅凭 `accepted=true` 无法保证控件状态与内部状态一致。
-     *  - 回读一致：确认，无操作
-     *  - 回读不一致：按真实值上报 UI，并重试一次目标（不再嵌套校验）
-     *  - 控件没有 getValue / 已被新状态覆盖：跳过，不误判
-     */
-    private fun verifyApplied(
-        context: Context,
-        p: Any,
-        value: String,
-        reason: String,
-        devId: String
-    ) {
-        if (appliedDevice != devId || appliedValue != value) {
-            HookLog.d(id, "回读跳过：目标已被新状态覆盖（$reason）")
-            return
-        }
-        // 注意：execute 已主动 setValue(value)，控件值等于 value 不能证明应用内部已生效；
-        // 只有"应用回调把值改走（回滚）"或控件值被改走才判定失败。
-        val callbackValue = lastCallbackValue
-        val rolledBackByCallback =
-            lastCallbackAt > lastSwitchAt && callbackValue != null && callbackValue != value
-        val actual = readControlValue(p)
-        val rolledBackByControl = actual != null && actual != value
-        if (!rolledBackByCallback && !rolledBackByControl) {
-            HookLog.d(id, "回读未发现回滚（$value，$reason）")
-            return
-        }
-        val real = if (rolledBackByCallback) callbackValue else actual
-        HookLog.w(id, "回读发现回写/回滚：期望 $value，实际 $real，重试一次并按实际值上报（$reason）")
-        if (real != null && real in Config.EFFECT_VALUES) reportEffect(real)
-        val l = listener
-        if (l != null) {
-            execute(
-                context, p, l, value, "$reason|verify", devId, appliedLock,
-                allowSpatialRetry = true, verifyRetry = true
-            )
         }
     }
 
@@ -1587,81 +1545,20 @@ class EffectSwitchEngine : EffectRule {
         runCatching { Ipc.reportReady(HookEnv.context(), effective) }
     }
 
-    /** 从捕获到的 Preference 读取它所属的 SharedPreferences 名（直写兜底用） */
-    private fun cacheStoreName(preference: Any) {
-        if (prefStoreName != null) return
-        runCatching {
-            val pm = HookDsl.callMethod(preference, "getPreferenceManager") ?: return
-            val name = HookDsl.callMethod(pm, "getSharedPreferencesName") as? String
-            if (!name.isNullOrEmpty()) {
-                prefStoreName = name
-                HookLog.i(id, "档位偏好存储：$name")
-            }
-        }
-    }
+    // 以下存储相关方法保留为引擎内薄封装（供状态机调用并维持原有语义）
+    private fun cacheStoreName(preference: Any) = storage.cacheStoreName(preference)
 
-    /** 兜底定位目标应用保存档位的 SharedPreferences（未捕获过 pref 时尝试默认名 / 扫描共享目录） */
-    private fun fallbackStoreName(context: Context): String? {
-        prefStoreName?.let { return it }
-        val candidates = listOf(
-            context.packageName + "_preferences",
-            "com.miui.misound_preferences"
-        )
-        for (name in candidates.distinct()) {
-            val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
-            if (sp.contains(Config.EFFECT_KEY)) {
-                prefStoreName = name
-                return name
-            }
-        }
-        return null
-    }
+    private fun resolveEffectStoreName(context: Context): String? = storage.resolveStoreName(context)
 
-    /**
-     * 定位目标应用保存 `effect_selection` 的 SharedPreferences 文件名：
-     * 已捕获的 PreferenceManager 名 → 默认候选 → 扫描 shared_prefs 目录中内容包含该键的 xml。
-     */
-    private fun resolveEffectStoreName(context: Context): String? {
-        prefStoreName?.let { return it }
-        fallbackStoreName(context)?.let { return it }
-        runCatching {
-            val dir = java.io.File(context.applicationInfo.dataDir, "shared_prefs")
-            val hit = dir.listFiles()?.firstOrNull { f ->
-                f.isFile && f.name.endsWith(".xml") &&
-                    runCatching { f.readText().contains(Config.EFFECT_KEY) }.getOrDefault(false)
-            } ?: return@runCatching
-            val name = hit.name.removeSuffix(".xml")
-            prefStoreName = name
-            HookLog.i(id, "档位偏好存储（扫描）：$name")
-            return name
-        }
-        return null
-    }
+    private fun syncStoredState(
+        context: Context,
+        effect: String? = null,
+        spatial: Boolean? = null,
+        reason: String
+    ) = storage.syncStoredState(context, effect, spatial, reason)
 
-    /**
-     * 无 UI 入口时的兜底：直写目标应用偏好里的档位并发送刷新广播，催目标应用重读。
-     * 仅在入口为空/失效时调用；只动应用私有 SP，不碰系统设置。
-     */
-    private fun fallbackWrite(context: Context, value: String, reason: String): Boolean {
-        if (!RemotePrefs.bool(context, PrefKeys.AUTO_WAKE_ENTRY, true)) return false
-        val now = System.currentTimeMillis()
-        if (value == lastFallbackValue && now - lastFallbackAt < FALLBACK_THROTTLE_MS) return false
-        val name = resolveEffectStoreName(context) ?: (context.packageName + "_preferences")
-        return runCatching {
-            val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
-            val old = sp.getString(Config.EFFECT_KEY, null)
-            sp.edit().putString(Config.EFFECT_KEY, value).commit()
-            runCatching {
-                context.sendBroadcast(
-                    Intent(Config.REFRESH_ACTION).setPackage(Config.TARGET_PACKAGES.first())
-                )
-            }
-            lastFallbackAt = now
-            lastFallbackValue = value
-            HookLog.i("Cal", "$value（engine:fallback-sp, old=$old, store=$name, $reason）")
-            true
-        }.getOrDefault(false)
-    }
+    private fun fallbackWrite(context: Context, value: String, reason: String): Boolean =
+        storage.fallbackWrite(context, value, reason)
 
     /**
      * 入口失效且目标排队时，静默尝试恢复：只直写目标应用偏好 + 刷新广播，
@@ -1682,54 +1579,28 @@ class EffectSwitchEngine : EffectRule {
         fallbackWrite(context, target, "silent-recover")
     }
 
-    private fun state(context: Context) =
-        context.getSharedPreferences(STATE_FILE, Context.MODE_PRIVATE)
+    private fun state(context: Context) = storage.state(context)
 
-    /**
-     * 恢复上次成功应用的状态（P2，进程重建后不重复切）。
-     *
-     * `applied*` 只存内存时，目标进程重启后首次评估会认为"设备变了"，
-     * 再按锁定/规则切一次（多一次写、可能闪一下）。持久化后若设备与锁定都没变，
-     * 评估直接判定"保持"。
-     */
+    /** 恢复上次成功应用的状态（P2，进程重建后不重复切） */
     private fun restoreApplied(context: Context) {
-        val sp = state(context)
-        val dev = sp.getString(KEY_LAST_APPLIED_DEVICE, "") ?: ""
-        val value = sp.getString(KEY_LAST_APPLIED, null)?.takeIf { it in Config.EFFECT_VALUES }
-        val lock = sp.getString(KEY_LAST_APPLIED_LOCK, "")?.takeIf { it.isNotEmpty() }
-        appliedDevice = dev
-        appliedValue = value
-        appliedLock = lock
-        // 命令游标一并恢复：不重放上次已消费的手动命令（进程重建后尤其重要）
-        lastCmd = sp.getString(KEY_LAST_CMD, "") ?: ""
-        if (dev.isNotEmpty() || value != null) {
+        val saved = storage.readApplied(context)
+        appliedDevice = saved.device
+        appliedValue = saved.value
+        appliedLock = saved.lock
+        lastCmd = saved.lastCmd
+        if (saved.device.isNotEmpty() || saved.value != null) {
             HookLog.i(
                 id,
-                "恢复上次应用状态：device=$dev value=${value ?: "-"} lock=${lock ?: "-"}"
+                "恢复上次应用状态：device=${saved.device} value=${saved.value ?: "-"} lock=${saved.lock ?: "-"}"
             )
         }
     }
 
     /** 持久化当前 applied 状态（空值也写，保证与内存一致） */
-    private fun persistApplied(context: Context) {
-        runCatching {
-            state(context).edit()
-                .putString(KEY_LAST_APPLIED, appliedValue ?: "")
-                .putString(KEY_LAST_APPLIED_DEVICE, appliedDevice)
-                .putString(KEY_LAST_APPLIED_LOCK, appliedLock ?: "")
-                .apply()
-        }
-    }
+    private fun persistApplied(context: Context) =
+        storage.persistApplied(context, appliedDevice, appliedValue, appliedLock)
 
-    private fun lastUserEffect(context: Context): String? {
-        val v = state(context).getString(KEY_LAST_USER, null) ?: return null
-        // 旧版本可能写入过 true/数字之类；只认合法且非 none 的档位
-        if (v !in Config.EFFECT_VALUES || v == Config.EFFECT_NONE) {
-            state(context).edit().remove(KEY_LAST_USER).remove(KEY_LAST_USER_DEVICE).apply()
-            return null
-        }
-        return v
-    }
+    private fun lastUserEffect(context: Context): String? = storage.lastUserEffect(context)
 
     /** 把当前档位推给模块进程（UI 高亮依赖它） */
     private fun reportEffect(value: String) {
