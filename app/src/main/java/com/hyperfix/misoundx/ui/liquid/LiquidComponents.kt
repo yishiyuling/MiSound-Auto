@@ -13,6 +13,12 @@
  */
 package com.hyperfix.misoundx.ui.liquid
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -798,16 +804,25 @@ fun LiquidTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = title,
-            color = palette.textPrimary,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.4).sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-        )
+        AnimatedContent(
+            targetState = title,
+            transitionSpec = {
+                (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 5 }) togetherWith
+                    (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 5 })
+            },
+            modifier = Modifier.weight(1f, fill = false),
+            label = "liquidTopBarTitle"
+        ) { animatedTitle ->
+            Text(
+                text = animatedTitle,
+                color = palette.textPrimary,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.4).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
         if (statusText.isNotEmpty()) {
             Spacer(Modifier.width(10.dp))
@@ -1119,10 +1134,18 @@ fun LiquidFloatingBottomTabs(
     }
 }
 
-/** Matching floating capsule side rail for wide screens (>= 600dp). */
+/**
+ * Vertical floating capsule side rail for wide screens (>= 600dp).
+ *
+ * Uses the same liquid transition language as [LiquidFloatingBottomTabs]:
+ *  - spring-damped indicator pill that can be dragged vertically and snaps to the nearest tab
+ *  - press feedback (scale / lens refraction / highlight / shadow / inner shadow) driven by pressProgress
+ *  - hidden accent-tinted layer captured into a backdrop so the lens pill refracts accented icons
+ *  - InteractiveHighlight touch glow following the pointer
+ */
 @Composable
 fun LiquidFloatingSideRail(
-    selectedTabIndex: Int,
+    selectedTabIndex: () -> Int,
     onTabSelected: (Int) -> Unit,
     labels: List<String>,
     icons: List<ImageVector>,
@@ -1130,68 +1153,231 @@ fun LiquidFloatingSideRail(
     backdrop: Backdrop = LocalLiquidBackdrop.current
 ) {
     val palette = LocalLiquidPalette.current
-    val shape = remember { RoundedCornerShape(32.dp) }
-    val pill = remember { RoundedCornerShape(percent = 50) }
+    val tabsCount = labels.size
+    val railShape = remember { RoundedCornerShape(32.dp) }
+    val pillShape = remember { RoundedCornerShape(percent = 50) }
+    val tabsBackdrop = rememberLayerBackdrop()
 
-    Column(
-        modifier = modifier
-            .padding(start = 16.dp, top = 16.dp, bottom = 24.dp)
-            .width(80.dp)
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = {
-                    vibrancy()
-                    blur(12.dp.toPx())
-                    lens(16.dp.toPx(), 20.dp.toPx())
-                },
-                highlight = {
-                    Highlight(width = 0.75.dp, alpha = if (palette.isLight) 0.9f else 0.55f)
-                },
-                shadow = {
-                    Shadow(
-                        radius = 20.dp,
-                        color = Color.Black.copy(alpha = if (palette.isLight) 0.12f else 0.36f)
-                    )
-                },
-                onDrawSurface = { drawRect(palette.navSurface) }
-            )
-            .border(0.75.dp, Color.White.copy(alpha = if (palette.isLight) 0.72f else 0.22f), shape)
-            .padding(vertical = 12.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    val itemHeight = 62.dp
+    val itemSpacing = 6.dp
+    val railPaddingH = 8.dp
+    val railPaddingV = 10.dp
+    val railWidth = 92.dp
+    val density = LocalDensity.current
+    val itemStepPx = with(density) { (itemHeight + itemSpacing).toPx() }
+    val topPaddingPx = with(density) { railPaddingV.toPx() }
+
+    val railContent: @Composable ColumnScope.(Color) -> Unit = { contentTint ->
+        val tabScale = LocalLiquidTabScale.current
         labels.forEachIndexed { index, label ->
-            val selected = index == selectedTabIndex
-            val tint = if (selected) palette.accent else palette.textPrimary.copy(alpha = 0.72f)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(pill)
-                    .background(
-                        if (selected) palette.accent.copy(alpha = if (palette.isLight) 0.16f else 0.24f)
-                        else Color.Transparent
-                    )
-                    .clickable(role = Role.Tab) { onTabSelected(index) }
-                    .padding(vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .height(itemHeight)
+                    .clip(pillShape)
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        role = Role.Tab
+                    ) { onTabSelected(index) }
+                    .graphicsLayer {
+                        val s = tabScale()
+                        scaleX = s
+                        scaleY = s
+                    },
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
                     imageVector = icons[index],
                     contentDescription = label,
-                    tint = tint,
+                    tint = contentTint,
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
                     text = label,
-                    color = tint,
+                    color = contentTint,
                     fontSize = 11.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
             }
         }
+    }
+
+    Box(modifier = modifier.width(railWidth)) {
+        val animationScope = rememberCoroutineScope()
+        var currentIndex by remember { mutableIntStateOf(selectedTabIndex()) }
+        val offsetAnimation = remember { Animatable(0f) }
+        val panelOffset by remember(density, itemStepPx) {
+            derivedStateOf {
+                val frac = (offsetAnimation.value / itemStepPx.coerceAtLeast(1f)).fastCoerceIn(-1f, 1f)
+                with(density) { 4.dp.toPx() * frac.sign * EaseOut.transform(abs(frac)) }
+            }
+        }
+        val dampedDrag = remember(animationScope, itemStepPx, tabsCount) {
+            DampedDragAnimation(
+                animationScope = animationScope,
+                initialValue = selectedTabIndex().toFloat(),
+                valueRange = 0f..(tabsCount - 1).toFloat(),
+                visibilityThreshold = 0.001f,
+                initialScale = 1f,
+                pressedScale = 76f / 56f,
+                onDragStarted = {},
+                onDragStopped = {
+                    val target = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    currentIndex = target
+                    animateToValue(target.toFloat())
+                    animationScope.launch {
+                        offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
+                    }
+                },
+                onDrag = { _, dragAmount ->
+                    val delta = dragAmount.y / itemStepPx.coerceAtLeast(1f)
+                    updateValue((targetValue + delta).fastCoerceIn(0f, (tabsCount - 1).toFloat()))
+                    animationScope.launch {
+                        offsetAnimation.snapTo(offsetAnimation.value + dragAmount.y)
+                    }
+                }
+            )
+        }
+        LaunchedEffect(selectedTabIndex) {
+            snapshotFlow { selectedTabIndex() }.collectLatest { currentIndex = it }
+        }
+        LaunchedEffect(dampedDrag) {
+            snapshotFlow { currentIndex }.drop(1).collectLatest { index ->
+                dampedDrag.animateToValue(index.toFloat())
+                onTabSelected(index)
+            }
+        }
+
+        val interactiveHighlight = remember(animationScope, itemStepPx) {
+            InteractiveHighlight(
+                animationScope = animationScope,
+                position = { s, _ ->
+                    Offset(
+                        x = s.width / 2f,
+                        y = topPaddingPx + (dampedDrag.value + 0.5f) * itemStepPx + panelOffset
+                    )
+                }
+            )
+        }
+
+        // Base glass rail (unselected icons)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationY = panelOffset }
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { railShape },
+                    effects = {
+                        vibrancy()
+                        blur(12.dp.toPx())
+                        lens(16.dp.toPx(), 20.dp.toPx())
+                    },
+                    highlight = {
+                        Highlight(width = 0.75.dp, alpha = if (palette.isLight) 0.9f else 0.55f)
+                    },
+                    shadow = {
+                        Shadow(
+                            radius = 20.dp,
+                            color = Color.Black.copy(alpha = if (palette.isLight) 0.12f else 0.36f)
+                        )
+                    },
+                    layerBlock = {
+                        val p = dampedDrag.pressProgress
+                        val s = lerp(1f, 1f + 12.dp.toPx() / size.width.coerceAtLeast(1f), p)
+                        scaleX = s
+                        scaleY = s
+                    },
+                    onDrawSurface = { drawRect(palette.navSurface) }
+                )
+                .border(0.75.dp, Color.White.copy(alpha = if (palette.isLight) 0.72f else 0.22f), railShape)
+                .then(interactiveHighlight.modifier)
+                .padding(horizontal = railPaddingH, vertical = railPaddingV),
+            verticalArrangement = Arrangement.spacedBy(itemSpacing),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            railContent(palette.textPrimary.copy(alpha = 0.72f))
+        }
+
+        // Hidden accent-tinted layer captured into tabsBackdrop so the lens pill refracts accented icons
+        CompositionLocalProvider(
+            LocalLiquidTabScale provides { lerp(1f, 1.18f, dampedDrag.pressProgress) }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clearAndSetSemantics {}
+                    .alpha(0f)
+                    .layerBackdrop(tabsBackdrop)
+                    .graphicsLayer { translationY = panelOffset }
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { railShape },
+                        effects = {
+                            val p = dampedDrag.pressProgress
+                            vibrancy()
+                            blur(8.dp.toPx())
+                            lens(16.dp.toPx() * p, 16.dp.toPx() * p)
+                        },
+                        highlight = { Highlight.Default.copy(alpha = dampedDrag.pressProgress) },
+                        shadow = null,
+                        onDrawSurface = { drawRect(palette.navSurface) }
+                    )
+                    .then(interactiveHighlight.modifier)
+                    .padding(horizontal = railPaddingH, vertical = railPaddingV)
+                    .graphicsLayer(colorFilter = ColorFilter.tint(palette.accent)),
+                verticalArrangement = Arrangement.spacedBy(itemSpacing),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                railContent(palette.accent)
+            }
+        }
+
+        // Draggable magnifying glass indicator pill (vertical)
+        Box(
+            modifier = Modifier
+                .padding(horizontal = railPaddingH)
+                .graphicsLayer {
+                    translationY = topPaddingPx + dampedDrag.value * itemStepPx + panelOffset
+                }
+                .then(interactiveHighlight.gestureModifier)
+                .then(dampedDrag.modifier)
+                .drawBackdrop(
+                    backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
+                    shape = { pillShape },
+                    effects = {
+                        val p = dampedDrag.pressProgress
+                        lens(
+                            refractionHeight = 10.dp.toPx() * p,
+                            refractionAmount = 14.dp.toPx() * p,
+                            chromaticAberration = true
+                        )
+                    },
+                    highlight = { Highlight.Default.copy(alpha = dampedDrag.pressProgress) },
+                    shadow = { Shadow(alpha = dampedDrag.pressProgress) },
+                    innerShadow = {
+                        val p = dampedDrag.pressProgress
+                        InnerShadow(radius = 8.dp * p, alpha = p)
+                    },
+                    layerBlock = {
+                        scaleX = dampedDrag.scaleX
+                        scaleY = dampedDrag.scaleY
+                        val v = dampedDrag.velocity / 10f
+                        scaleY /= 1f - (v * 0.75f).fastCoerceIn(-0.2f, 0.2f)
+                        scaleX *= 1f - (v * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                    },
+                    onDrawSurface = {
+                        val p = dampedDrag.pressProgress
+                        drawRect(palette.navIndicatorIdle, alpha = 1f - p)
+                        drawRect(Color.Black.copy(alpha = 0.03f * p))
+                    }
+                )
+                .height(itemHeight)
+                .fillMaxWidth()
+        )
     }
 }
 

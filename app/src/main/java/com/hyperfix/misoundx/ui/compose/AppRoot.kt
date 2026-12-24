@@ -2,7 +2,7 @@ package com.hyperfix.misoundx.ui.compose
 
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -143,7 +143,9 @@ fun AppRoot(activity: ComponentActivity, state: AppState) {
                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                             Crossfade(
                                 targetState = state.tab,
-                                animationSpec = tween(220),
+                                // 与标签栏指示胶囊同一套弹簧参数（DampedDragAnimation.valueSpec：1f / 1000f / 0.001f），
+                                // 指示器滑动与页面淡入由相同物理曲线驱动，观感同步
+                                animationSpec = spring(1f, 1000f, 0.001f),
                                 label = "tabCrossfade"
                             ) { tabIndex ->
                                 when (tabIndex) {
@@ -173,7 +175,7 @@ fun AppRoot(activity: ComponentActivity, state: AppState) {
 
                 if (wide) {
                     LiquidFloatingSideRail(
-                        selectedTabIndex = state.tab,
+                        selectedTabIndex = { state.tab },
                         onTabSelected = { state.selectTab(it) },
                         labels = titles,
                         icons = icons,

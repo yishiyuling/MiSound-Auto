@@ -79,8 +79,20 @@ Box(contentBackdrop)                       ← 录制「背景 + 滚动内容」
 - `./gradlew :app:testReleaseUnitTest`：`EffectPolicy` 13 个用例保持通过
 - 版本：`Config.VERSION = "0.42.0"`、`versionCode = 51`
 
-## 8. 已知限制
+## 8. 导航过渡动画（v0.42.1 对齐上游）
 
-- 尚未真机逐项点检（Liquid Glass 首帧、深浅色、悬浮导航、滚动折射性能）
+| 组件 | 动效 | 对齐上游 |
+|---|---|---|
+| `LiquidFloatingBottomTabs` | 指示胶囊 `DampedDragAnimation`（`spring(1f, 1000f, 0.001f)`）+ 速度拉伸 + 2.5% 吸附阈值 + 按压透镜/高光/阴影/内阴影 + `InteractiveHighlight` 光斑 + 面板 ±4dp 偏移回弹 | 与上游 `LiquidBottomTabs` 结构、弹簧参数一致 |
+| `LiquidFloatingSideRail` | 纵向复用同一套 `DampedDragAnimation` 与 `InteractiveHighlight`：可上下拖拽吸附、按压放大与透镜折射、accent 隐藏层供胶囊折射着色图标、面板偏移回弹 | 沿用底部标签栏同一套物理与视觉参数（上游无侧栏组件） |
+| `LiquidTopBar` | 标题变化 `AnimatedContent`：淡入 220ms + 纵向滑入 `it/5`，淡出 140ms + 反向滑出 | 本地扩展，动效时长与页面过渡一致 |
+| 页面切换 | `AppRoot` 的 `Crossfade` 使用 `spring(1f, 1000f, 0.001f)`，与指示胶囊 `valueSpec` 同一物理曲线 | 消除指示器与页面淡入不同步 |
+
+与上游的少量参数差异（不影响手感）：底栏模糊 10dp（上游 8dp）、底栏 lens 22/24dp（上游 24/24dp）、
+整条栏按压放大 +12dp/宽度（上游 +16dp）、按压缩放 76/56（上游 78/56）、隐藏层图标缩放 1.18（上游 1.20）。
+
+## 9. 已知限制
+
+- 尚未真机逐项点检（Liquid Glass 首帧、深浅色、悬浮导航拖拽动画、滚动折射性能）
 - 低端机 / Android 12 以下高光与模糊能力降级，视觉弱于 Android 13+
 - 上游 `kmp` 分支无法直接依赖，`ui/liquid/` 为适配实现，升级 Compose 后可回归上游库

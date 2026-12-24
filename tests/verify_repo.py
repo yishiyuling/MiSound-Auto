@@ -233,6 +233,14 @@ liquid_physics_text = read(liquid_dir / "LiquidPhysics.kt")
 liquid_icons_text = read(liquid_dir / "LiquidIcons.kt")
 components_text = read(JAVA / "com/hyperfix/misoundx/ui/compose/Components.kt")
 mainactivity_text = read(JAVA / "com/hyperfix/misoundx/ui/MainActivity.kt")
+rail_text = ""
+if "fun LiquidFloatingSideRail" in liquid_components_text:
+    rail_text = liquid_components_text[liquid_components_text.index("fun LiquidFloatingSideRail"):]
+topbar_text = ""
+if "fun LiquidTopBar" in liquid_components_text and "fun LiquidFloatingBottomTabs" in liquid_components_text:
+    topbar_text = liquid_components_text[
+        liquid_components_text.index("fun LiquidTopBar"):liquid_components_text.index("fun LiquidFloatingBottomTabs")
+    ]
 
 invariants = {
     "P0-1 被拒不当成功": "onApplyRejected" in engine_text,
@@ -305,6 +313,9 @@ invariants = {
     "P13-5 液态玻璃组件接入三页": "LiquidGlassCard" in components_text and "LiquidGlassToggle" in settings_text and "LiquidGlassActionCard" in about_text and "LiquidGlassButton" in home_text,
     "P13-6 液态组件文件齐全": all(read(liquid_dir / f) for f in ("LiquidEngine.kt", "LiquidModifiers.kt", "LiquidComponents.kt", "LiquidPhysics.kt", "LiquidIcons.kt")),
     "P13-7 液态文案资源化": "R.string.btn_pending" in components_text and "R.string.about_badge_liquid" in about_text and "R.string.home_effect_section" in home_text and "R.string.home_spatial_on" in home_text,
+    "P13-8 宽屏侧栏弹簧指示器": all(k in rail_text for k in ("DampedDragAnimation", "InteractiveHighlight", "offsetAnimation", "pressedScale", "layerBackdrop(tabsBackdrop)")),
+    "P13-9 顶栏标题过渡动画": all(k in topbar_text for k in ("AnimatedContent", "fadeIn", "fadeOut", "slideInVertically", "slideOutVertically")),
+    "P13-10 页面过渡同源弹簧": "animationSpec = spring(1f, 1000f, 0.001f)" in approot_text and "selectedTabIndex = { state.tab }" in approot_text,
 }
 missing_inv = [k for k, ok in invariants.items() if not ok]
 check("9. 切换链路、设备锁定、界面去重、内部切档、沉浸声联动、性能优化与液态玻璃不变量（P0-P13）", not missing_inv,

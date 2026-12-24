@@ -2,6 +2,19 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.42.1（versionCode 52）
+
+导航过渡动画对齐上游 Kyant0/AndroidLiquidGlass：
+
+- 宽屏侧栏 `LiquidFloatingSideRail` 补齐动效：`DampedDragAnimation` 纵向弹簧指示胶囊（可上下拖拽吸附，速度拉伸）、
+  按压时胶囊/整条栏放大与透镜折射、高光/阴影/内阴影按 `pressProgress` 渐入、隐藏 accent 层 + `layerBackdrop`
+  供指示胶囊折射着色图标、`InteractiveHighlight` 触点光斑
+- 顶栏标题 `LiquidTopBar` 增加 `AnimatedContent`（淡入 + 轻微纵向滑入，淡出更快）
+- 页面过渡 `Crossfade` 由固定 220ms tween 改为与指示胶囊同源的 `spring(1f, 1000f, 0.001f)`，两者同物理曲线同步
+- `LiquidFloatingSideRail` 入参对齐底栏：`selectedTabIndex: () -> Int`
+- `verify_repo` 新增 P13-8~P13-10（共 73 项不变量）
+- 版本 0.42.0(51) → 0.42.1(52)
+
 ## v0.42.0（versionCode 51）
 
 界面风格切换为 **Liquid Glass 液态玻璃**（参考 [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)，仅渲染层，业务链路不变）：
