@@ -38,14 +38,22 @@ class InternalEffectChannel {
         object Unavailable : Result()
     }
 
+    /** 沉浸声（框架音效名 spatial）的调用结果 */
+    sealed class SpatialResult {
+        data class Ok(val on: Boolean) : SpatialResult()
+        data class Mismatch(val actual: Boolean?, val detail: String) : SpatialResult()
+        object Unavailable : SpatialResult()
+    }
+
     companion object {
         const val CENTER_CLASS = "android.media.audiofx.AudioEffectCenter"
         const val EFFECT_DOLBY = "dolby"
         const val EFFECT_MISOUND = "misound"
+        const val EFFECT_SPATIAL = "spatial"
         const val EFFECT_NONE = "none"
 
         /** 框架侧认识的全部主/辅音效名（与 HyperCeiler 的 EffectItem 一致） */
-        val EFFECT_NAMES = listOf(EFFECT_DOLBY, EFFECT_MISOUND, "spatial", "surround")
+        val EFFECT_NAMES = listOf(EFFECT_DOLBY, EFFECT_MISOUND, EFFECT_SPATIAL, "surround")
 
         /** 不可用后重试探测的冷却时间，避免每次切换都做一遍注定失败的反射 */
         private const val PROBE_RETRY_MS = 60_000L
@@ -246,6 +254,53 @@ class InternalEffectChannel {
             Result.Ok(value)
         } else {
             Result.Mismatch(actual, "readback-mismatch")
+        }
+    }
+
+    /**
+     * 读取沉浸声（框架 spatial 效果）当前状态。回读失败返回 null（不代表关闭）。
+     */
+    fun readSpatialActive(context: Context? = null): Boolean? {
+        if (context != null && (centerInstance == null || !available)) {
+            if (!probe(context)) return null
+        }
+        return callBool(isEffectActiveMethod, EFFECT_SPATIAL)
+    }
+
+    /**
+     * 开/关沉浸声并回读确认。
+     *
+     * 走 `setEffectActive("spatial", on)`（与主音效同一通道），不触碰主音效。
+     * 先检查 supported / available；明确不支持时返回 [SpatialResult.Unavailable]。
+     * 必须在工作线程调用。
+     */
+    fun applySpatialAndVerify(context: Context, on: Boolean): SpatialResult {
+        val ctx = context.applicationContext ?: context
+        if (!probe(ctx)) return SpatialResult.Unavailable
+
+        val supported = callBool(isEffectSupportedMethod, EFFECT_SPATIAL)
+        val availableEffect = callBool(isEffectAvailableMethod, EFFECT_SPATIAL)
+        if (supported == false || availableEffect == false) {
+            return SpatialResult.Unavailable
+        }
+
+        val invoked = runCatching { invokeSetActive(EFFECT_SPATIAL, on) }.getOrElse { t ->
+            resetInstance()
+            return SpatialResult.Mismatch(readSpatialActive(), "call-ex:${shortEx(t)}")
+        }
+        if (!invoked) return SpatialResult.Mismatch(readSpatialActive(), "call-failed")
+
+        // 回读确认：不把"调用没抛异常"当作成功
+        val deadline = System.currentTimeMillis() + VERIFY_TIMEOUT_MS
+        var actual = readSpatialActive()
+        while (actual != on && actual != null && System.currentTimeMillis() < deadline) {
+            runCatching { Thread.sleep(VERIFY_POLL_MS) }
+            actual = readSpatialActive()
+        }
+        return if (actual == on) {
+            SpatialResult.Ok(on)
+        } else {
+            SpatialResult.Mismatch(actual, "readback-mismatch")
         }
     }
 

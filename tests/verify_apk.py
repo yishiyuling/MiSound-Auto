@@ -14,7 +14,7 @@
     6. 非 debuggable 构建
     7. 无 android.permission.* 危险权限
     8. 签名有效（apksigner verify）
-    9. 切换链路、设备锁定、界面去重与内部切档通道 P0-P10 关键符号在 dex 中
+    9. 切换链路、设备锁定、界面去重、内部切档与沉浸声联动 P0-P11 关键符号在 dex 中
 """
 
 from __future__ import annotations
@@ -128,6 +128,7 @@ def main() -> int:
         "fallbackWrite", "onSettingsResumed", "openTargetSettings",
         "clearLock", "watchLockConfig", "lastLockSig",
         "InternalEffectChannel", "applyAndVerify", "executeFallback", "syncStoredEffect",
+        "applySpatialAndVerify", "readSpatialActive", "bHandleSpatial", "syncStoredSpatial",
     ]
     dex = b""
     try:
@@ -137,7 +138,7 @@ def main() -> int:
         check("9. dex 可读", False, f"{e.__class__.__name__}: {e}")
     missing = [s for s in symbols if s.encode("utf-8") not in dex]
     check(
-        "9. 切换链路、设备锁定、界面去重与内部切档通道关键符号在 dex 中",
+        "9. 切换链路、设备锁定、界面去重、内部切档与沉浸声联动关键符号在 dex 中",
         not missing,
         f"缺失: {missing}" if missing else f"{len(symbols)} 项全在",
     )

@@ -2,6 +2,28 @@
 
 本文件记录用户可见或架构层面的重要变化。完整技术说明见 [docs/](docs/)。
 
+## v0.40.1（versionCode 48）
+
+修复「蓝牙切回扬声器时杜比已生效但沉浸声没有自动打开」：
+
+- `InternalEffectChannel` 补齐沉浸声能力：
+  - 新增 `readSpatialActive()` / `applySpatialAndVerify(on)`：调用 `setEffectActive("spatial", on)`，
+    400ms 轮询 `isEffectActive("spatial")` 回读；明确不支持时返回 `Unavailable`
+- B 主路径联动沉浸声：
+  - 主音效 `applyAndVerify` 回读成功后，在同一工作线程执行 `bHandleSpatial`：
+    切杜比且「杜比时自动开沉浸声」开启时确保 spatial=on（覆盖 `setEffectDeactivate` 的清空效果）；
+    切非杜比且「切走还原沉浸声」开启且为模块开启时关闭 spatial
+  - spatial 已处于目标状态时不改写 `spatial_forced`（不冒充用户强制开启）
+  - B 沉浸声失败时仅回退偏好入口再试一次（不再重复回调 B）
+- `setSpatial` 入口优先级：Preference 回调 → B 内部通道 spatial（回读确认）
+  - 设置页未打开或 Fragment 已销毁时手动/自动沉浸声切换仍可生效
+  - B 可用且入口已标记待验证时直接以 B 回读为准，避免旧控件值误判「已是开启」
+- `spatialPref` 延迟清理：`onSpatialDetached` 不再立即清空，先标记 `spatialPrefStale` 尝试，
+  捕获 `not attached` / `has been destroyed` 才清理（非 FW 机型兜底）
+- B 沉浸声成功后同步目标偏好 `spatial_audio_switch` 并发送刷新广播
+- `verify_repo` 新增 P11-1…P11-5 不变量（共 51 项）；`verify_apk` 关键符号扩至 32 项
+- 版本 0.40.0(47) → 0.40.1(48)
+
 ## v0.40.0（versionCode 47）
 
 后台失活治理：B 方案（应用内部切档通道）作为主路径，A 方案（直写偏好 + 刷新广播）保留为默认降级路径：

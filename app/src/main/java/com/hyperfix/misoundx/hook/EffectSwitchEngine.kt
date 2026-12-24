@@ -122,6 +122,10 @@ class EffectSwitchEngine : EffectRule {
     @Volatile
     private var spatialListener: Any? = null
 
+    /** 沉浸声偏好从界面移除后的"待验证"标记（与 prefStale 同理，不立即清空） */
+    @Volatile
+    private var spatialPrefStale = false
+
     // ---------- 已成功应用的状态 ----------
 
     /** 只有 apply 成功才更新；失败保持空，避免把失败当成"已生效" */
@@ -449,7 +453,10 @@ class EffectSwitchEngine : EffectRule {
 
     /** 由 PreferenceChangeHook 捕获 spatial_audio_switch 时调用 */
     fun onSpatialTouched(preference: Any?, changeListener: Any?) {
-        if (preference != null) spatialPref = preference
+        if (preference != null) {
+            spatialPref = preference
+            spatialPrefStale = false
+        }
         if (changeListener != null) spatialListener = changeListener
         if (preference != null) HookLog.d(id, "已捕获沉浸声开关")
         // 捕获到的当前值立即上报，主页按钮高亮与真实状态对齐
@@ -458,13 +465,12 @@ class EffectSwitchEngine : EffectRule {
         }
     }
 
-    /** 沉浸声偏好从界面移除 */
+    /** 沉浸声偏好从界面移除：延迟清理，先保留引用尝试（与档位偏好 prefStale 一致） */
     fun onSpatialDetached(preference: Any?) {
         if (preference == null) return
         if (spatialPref === preference) {
-            spatialPref = null
-            spatialListener = null
-            HookLog.d(id, "沉浸声偏好已从界面移除，清理引用")
+            spatialPrefStale = true
+            HookLog.d(id, "沉浸声偏好已从界面移除，标记为待验证（保留引用）")
         }
     }
 
@@ -763,10 +769,26 @@ class EffectSwitchEngine : EffectRule {
                     .getOrElse { t ->
                         InternalEffectChannel.Result.Mismatch(null, "ex:${t.javaClass.simpleName}")
                     }
+                // B 主音效回读确认后，在同一工作线程内联动沉浸声：
+                // 必须在 setEffectDeactivate 之后执行，否则刚开的 spatial 可能又被清掉
+                val spatialOutcome = if (result is InternalEffectChannel.Result.Ok) {
+                    runCatching { bHandleSpatial(appCtx, actual, reason) }
+                        .getOrElse { t ->
+                            HookLog.w(
+                                "B",
+                                "B 通道沉浸声联动异常：${t.javaClass.simpleName}: ${t.message}"
+                            )
+                            SpatialOutcome.FAILED
+                        }
+                } else {
+                    SpatialOutcome.SKIPPED
+                }
                 main.post {
                     when (result) {
                         is InternalEffectChannel.Result.Ok ->
-                            onInternalApplied(appCtx, actual, reason, devId, lockValue)
+                            onInternalApplied(
+                                appCtx, actual, reason, devId, lockValue, spatialOutcome
+                            )
                         is InternalEffectChannel.Result.Mismatch -> {
                             HookLog.w(
                                 "B",
@@ -793,7 +815,8 @@ class EffectSwitchEngine : EffectRule {
         value: String,
         reason: String,
         devId: String,
-        lockValue: String?
+        lockValue: String?,
+        spatialOutcome: SpatialOutcome
     ) {
         appliedDevice = devId
         appliedValue = value
@@ -806,12 +829,104 @@ class EffectSwitchEngine : EffectRule {
         // 同步目标应用偏好存储：避免下次打开设置页读到旧值后回写旧档位
         syncStoredEffect(context, value, reason)
         reportEffect(value)
-        handleSpatial(context, value, reason)
+        if (spatialOutcome == SpatialOutcome.FAILED) {
+            // B 沉浸声未生效：只用偏好入口再试一次（不再回调 B，避免重复）
+            handleSpatial(context, value, reason, allowInternal = false)
+        }
         HookLog.i("Cal", "$value（engine:$reason, accepted=true, channel=internal）")
         main.postDelayed(
             { verifyInternalApplied(context, value, reason, devId) },
             VERIFY_DELAY_MS
         )
+    }
+
+    /** B 主路径中沉浸声联动结果：已处理 / 无需处理 / 失败需转偏好兜底 */
+    private enum class SpatialOutcome { HANDLED, SKIPPED, FAILED }
+
+    /** 偏好入口切换沉浸声的结果 */
+    private enum class PrefSpatialResult { TOGGLED, ALREADY, UNAVAILABLE }
+
+    /**
+     * B 主音效成功后，在工作线程内按开关/还原策略联动沉浸声（框架 spatial 效果）。
+     *
+     *  - 杜比：联动开关开启时确保 spatial=on（即使主音效切换清掉了 spatial 也会补回）
+     *  - 非杜比：仅在「切走还原」开启且沉浸声是模块打开时才关闭
+     *  - 已处于目标状态时不改写 KEY_SPATIAL_FORCED（不冒充模块强制开启）
+     */
+    private fun bHandleSpatial(context: Context, effect: String, reason: String): SpatialOutcome {
+        if (effect == Config.EFFECT_DOLBY) {
+            if (!RemotePrefs.bool(context, Config.PREF_SPATIAL_WITH_DOLBY, true)) {
+                HookLog.d(id, "沉浸声联动已关闭，B 通道跳过（$reason）")
+                return SpatialOutcome.SKIPPED
+            }
+            val current = runCatching { internalChannel.readSpatialActive(context) }.getOrNull()
+            if (current == true) {
+                HookLog.d(id, "B 通道：沉浸声已处于开启状态（$reason）")
+                reportIpcSpatial(context, true)
+                syncStoredSpatial(context, true, reason)
+                return SpatialOutcome.HANDLED
+            }
+            return applySpatialInternal(context, true, reason)
+        }
+        val restore = RemotePrefs.bool(context, Config.PREF_SPATIAL_RESTORE, true)
+        val forced = state(context).getBoolean(KEY_SPATIAL_FORCED, false)
+        if (!restore || !forced) return SpatialOutcome.SKIPPED
+        return applySpatialInternal(context, false, "restore:$reason")
+    }
+
+    /**
+     * 用内部通道设置沉浸声并回读确认；成功写 KEY_SPATIAL_FORCED、上报 UI 并同步偏好存储。
+     * 必须在工作线程调用。
+     */
+    private fun applySpatialInternal(context: Context, on: Boolean, reason: String): SpatialOutcome {
+        val result = runCatching { internalChannel.applySpatialAndVerify(context, on) }
+            .getOrElse { t ->
+                InternalEffectChannel.SpatialResult.Mismatch(null, "ex:${t.javaClass.simpleName}")
+            }
+        return when (result) {
+            is InternalEffectChannel.SpatialResult.Ok -> {
+                state(context).edit().putBoolean(KEY_SPATIAL_FORCED, on).apply()
+                reportIpcSpatial(context, on)
+                syncStoredSpatial(context, on, reason)
+                HookLog.i("Cal", "沉浸声 → $on（$reason, channel=internal）")
+                SpatialOutcome.HANDLED
+            }
+            is InternalEffectChannel.SpatialResult.Mismatch -> {
+                HookLog.w(
+                    "B",
+                    "B 通道沉浸声未生效（期望 $on，实际 ${result.actual ?: "未知"}，" +
+                        "${result.detail}）（$reason）"
+                )
+                if (result.actual != null) reportIpcSpatial(context, result.actual)
+                if (result.actual == on) SpatialOutcome.HANDLED else SpatialOutcome.FAILED
+            }
+            InternalEffectChannel.SpatialResult.Unavailable -> {
+                HookLog.d(id, "B 通道不支持沉浸声（$reason），转偏好路径")
+                SpatialOutcome.FAILED
+            }
+        }
+    }
+
+    /** 把沉浸声状态同步到目标应用偏好存储（spatial_audio_switch）并发送刷新广播 */
+    private fun syncStoredSpatial(context: Context, on: Boolean, reason: String) {
+        runCatching {
+            val name = resolveEffectStoreName(context) ?: (context.packageName + "_preferences")
+            val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+            val had = sp.contains(Config.SPATIAL_KEY)
+            val old = sp.getBoolean(Config.SPATIAL_KEY, false)
+            if (!had || old != on) {
+                sp.edit().putBoolean(Config.SPATIAL_KEY, on).commit()
+                HookLog.d(
+                    id,
+                    "同步沉浸声偏好：${if (had) old.toString() else "无"} → $on（$name，$reason）"
+                )
+            }
+            runCatching {
+                context.sendBroadcast(
+                    Intent(Config.REFRESH_ACTION).setPackage(Config.TARGET_PACKAGES.first())
+                )
+            }
+        }.onFailure { HookLog.d(id, "同步沉浸声偏好失败：${it.javaClass.simpleName}") }
     }
 
     /**
@@ -1087,14 +1202,21 @@ class EffectSwitchEngine : EffectRule {
         scheduleRetry(reason)
     }
 
-    private fun handleSpatial(context: Context, effect: String, reason: String) {
+    private fun handleSpatial(
+        context: Context,
+        effect: String,
+        reason: String,
+        allowInternal: Boolean = true
+    ) {
         if (effect == Config.EFFECT_DOLBY) {
-            setSpatial(context, true, reason)
+            setSpatial(context, true, reason, allowInternal = allowInternal)
             return
         }
         val restore = RemotePrefs.bool(context, Config.PREF_SPATIAL_RESTORE, true)
         val forced = state(context).getBoolean(KEY_SPATIAL_FORCED, false)
-        if (restore && forced) setSpatial(context, false, "restore:$reason")
+        if (restore && forced) {
+            setSpatial(context, false, "restore:$reason", allowInternal = allowInternal)
+        }
     }
 
     // ---------- 队列与重试 ----------
@@ -1231,7 +1353,10 @@ class EffectSwitchEngine : EffectRule {
 
     /**
      * 把沉浸声开关切到指定状态。
-     * 只调回调不写设置——这与档位切换走的是同一条"应用认可的入口"。
+     *
+     * 入口优先级：
+     *  1. 目标应用的 Preference 回调（pref 仍可用时；应用自身状态机与控件同步）
+     *  2. B 内部通道 `AudioEffectCenter.setEffectActive("spatial", on)` + 回读确认
      *
      * manual=true 时忽略「杜比联动」总开关 —— 用户在模块里显式点"开/关"属于手动操作，
      * 不该被联动开关拦住。
@@ -1240,37 +1365,80 @@ class EffectSwitchEngine : EffectRule {
      * 旧实现用 `if (callMethod(...) == null)` 判断失败，于是每次都误入
      * `setValue(Boolean)` 分支抛 NoSuchMethodError。现在改成直接调用 + 异常兜底。
      *
-     * @return true 表示本次确实把开关从相反状态切到了 [on]；
-     *         已处于 [on] / 前置条件不满足 / 失败均返回 false（[execute] 据此决定是否重试）。
+     * @return true 表示本次确实通过 Preference 回调把开关从相反状态切到了 [on]；
+     *         已处于 [on] / 前置条件不满足 / 失败 / 已转内部通道异步执行均返回 false。
      */
     private fun setSpatial(
         context: Context,
         on: Boolean,
         reason: String,
-        manual: Boolean = false
+        manual: Boolean = false,
+        allowInternal: Boolean = true
     ): Boolean {
         val linkEnabled = RemotePrefs.bool(context, Config.PREF_SPATIAL_WITH_DOLBY, true)
         if (!manual && !linkEnabled) {
             HookLog.i(id, "沉浸声联动已关闭（读到 linkEnabled=$linkEnabled），跳过（$reason）")
             return false
         }
-        val p = spatialPref
-        if (p == null) {
-            HookLog.w(id, "未捕获沉浸声开关 —— 请打开一次「音质音效」页面（$reason）")
+        // 1) 优先原 Preference 回调：应用自身状态机与控件同步都由它完成
+        //    但页面已关闭（spatialPrefStale）且 B 可用时，旧引用的 isChecked 可能过期，直接以 B 回读为准
+        if (!(spatialPrefStale && internalChannel.shouldTry())) {
+            when (trySetSpatialByPref(context, on, reason)) {
+                PrefSpatialResult.TOGGLED -> return true
+                PrefSpatialResult.ALREADY -> return false
+                PrefSpatialResult.UNAVAILABLE -> Unit
+            }
+        }
+        // 2) Preference 入口缺失/失效 → B 内部通道降级（框架 spatial 效果）
+        if (allowInternal && internalChannel.shouldTry()) {
+            val appCtx = context.applicationContext ?: context
+            internalExecutor.execute {
+                val outcome = runCatching { applySpatialInternal(appCtx, on, reason) }
+                    .getOrElse { t ->
+                        HookLog.w(
+                            "B",
+                            "沉浸声内部通道异常：${t.javaClass.simpleName}: ${t.message}（$reason）"
+                        )
+                        SpatialOutcome.FAILED
+                    }
+                if (outcome == SpatialOutcome.FAILED) {
+                    HookLog.w(
+                        id,
+                        "沉浸声无法经偏好或内部通道切换（目标 ${if (on) "开" else "关"}，$reason）"
+                    )
+                }
+            }
             return false
+        }
+        HookLog.w(id, "未捕获沉浸声开关且内部通道不可用 —— 请打开一次「音质音效」页面（$reason）")
+        return false
+    }
+
+    /**
+     * 尝试通过目标应用的 Preference 回调切换沉浸声。
+     */
+    private fun trySetSpatialByPref(
+        context: Context,
+        on: Boolean,
+        reason: String
+    ): PrefSpatialResult {
+        val p = spatialPref ?: return PrefSpatialResult.UNAVAILABLE
+        if (spatialPrefStale) {
+            HookLog.d(id, "沉浸声入口处于待验证状态（页面已关闭），先尝试执行（$reason）")
         }
         val current = HookDsl.callMethod(p, "isChecked") as? Boolean
         if (current == on) {
+            spatialPrefStale = false
             HookLog.d(id, "沉浸声已是 $on，无需操作（$reason）")
             reportIpcSpatial(context, on)
-            return false
+            return PrefSpatialResult.ALREADY
         }
         val l = spatialListener ?: HookDsl.getObjectField(p, "mOnChangeListener")
         if (l == null) {
-            HookLog.w(id, "沉浸声开关没有回调，无法切换（$reason）")
-            return false
+            HookLog.d(id, "沉浸声开关没有回调（$reason）")
+            return PrefSpatialResult.UNAVAILABLE
         }
-        try {
+        return try {
             val prevSelf = selfCall
             selfCall = true
             try {
@@ -1293,22 +1461,25 @@ class EffectSwitchEngine : EffectRule {
                 selfCall = prevSelf
             }
 
+            spatialPrefStale = false
             state(context).edit().putBoolean(KEY_SPATIAL_FORCED, on).apply()
             // 实际切换成功后立即上报，UI 高亮跟真实状态同步
             reportIpcSpatial(context, on)
             HookLog.i("Cal", "沉浸声 → $on（$reason）")
-            return true
+            PrefSpatialResult.TOGGLED
         } catch (t: Throwable) {
             val cause = t.cause ?: t
-            HookLog.e(id, "沉浸声切换失败：${cause.javaClass.simpleName}: ${cause.message}")
-            if (cause is IllegalStateException &&
-                cause.message?.contains("not attached", ignoreCase = true) == true
+            val msg = cause.message.orEmpty()
+            HookLog.e(id, "沉浸声偏好切换失败：${cause.javaClass.simpleName}: ${cause.message}（$reason）")
+            if (msg.contains("not attached", ignoreCase = true) ||
+                msg.contains("has been destroyed", ignoreCase = true)
             ) {
                 spatialPref = null
                 spatialListener = null
-                HookLog.w(id, "沉浸声入口已失效，清理后等待重新捕获")
+                spatialPrefStale = false
+                HookLog.w(id, "沉浸声入口已失效，清理后转内部通道/等待重新捕获")
             }
-            return false
+            PrefSpatialResult.UNAVAILABLE
         }
     }
 

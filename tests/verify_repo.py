@@ -13,7 +13,7 @@
     6. 自定义壁纸相关残留为 0
     7. Kotlin 注释中无会导致 unclosed comment 的 /* 路径通配
     8. 仓库中不含构建产物
-    9. 切换链路、设备锁定、界面去重与内部切档通道不变量（P0-P10）仍在
+    9. 切换链路、设备锁定、界面去重、内部切档与沉浸声联动不变量（P0-P11）仍在
 """
 
 from __future__ import annotations
@@ -268,9 +268,14 @@ invariants = {
     "P10-3 内部通道回读防假成功": "readback-mismatch" in internal_text and "Result.Ok" in internal_text,
     "P10-4 A 降级路径保留": "private fun executeFallback" in engine_text and "fallbackWrite(context, actual, reason)" in engine_text,
     "P10-5 B 成功后同步偏好存储": "syncStoredEffect" in engine_text and "resolveEffectStoreName" in engine_text,
+    "P11-1 B 通道支持沉浸声": "EFFECT_SPATIAL" in internal_text and "applySpatialAndVerify" in internal_text and "readSpatialActive" in internal_text,
+    "P11-2 B 主路径联动沉浸声": "bHandleSpatial" in engine_text and "SpatialOutcome" in engine_text,
+    "P11-3 沉浸声偏好失效降级 B": "trySetSpatialByPref" in engine_text and "applySpatialInternal" in engine_text,
+    "P11-4 沉浸声入口延迟清理": "spatialPrefStale" in engine_text and "沉浸声偏好已从界面移除" in engine_text,
+    "P11-5 B 沉浸声成功后同步偏好": "syncStoredSpatial" in engine_text and "同步沉浸声偏好" in engine_text,
 }
 missing_inv = [k for k, ok in invariants.items() if not ok]
-check("9. 切换链路、设备锁定、界面去重与内部切档通道不变量（P0-P10）", not missing_inv,
+check("9. 切换链路、设备锁定、界面去重、内部切档与沉浸声联动不变量（P0-P11）", not missing_inv,
       f"缺失 {len(missing_inv)}: {', '.join(missing_inv)}" if missing_inv
       else f"{len(invariants)} 项全在")
 
